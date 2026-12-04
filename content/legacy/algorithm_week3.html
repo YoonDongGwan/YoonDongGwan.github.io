@@ -1,4 +1,5 @@
-<h1 id="분할-정복-알고리즘divide-and-conquer">분할 정복 알고리즘(Divide-and-Conquer)</h1>
+<p class="article-lede">분할 정복은 문제를 작은 하위 문제로 나누고 각 결과를 다시 합치는 방법이다. 합병 정렬과 퀵 정렬부터 선택 문제, 최근접 점의 쌍까지 예제로 살펴본다.</p>
+<h2 id="분할-정복-알고리즘divide-and-conquer">분할 정복 알고리즘(Divide-and-Conquer)</h2>
 <div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>분할 정복 알고리즘이란 주어진 문제의 입력을 분할하여 문제를 해결하는 알고리즘이다.
 </code></pre></div></div>
 <p>위 내용은 ‘알기 쉬운 알고리즘’ 책에 나와있는 분할 정복 알고리즘의 정의이다. 위 내용을 이해하기 위해 아래의 그림을 살펴보자.</p>
@@ -9,7 +10,7 @@
 <div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>입력 크기가 n일 때, $$ \log_2 n $$ 번 분할하면 더 이상 분할할 수 없는 크기인 1이 된다.
 </code></pre></div></div>
 
-<h1 id="합병-정렬merge-sort">합병 정렬(Merge Sort)</h1>
+<h2 id="합병-정렬merge-sort">합병 정렬(Merge Sort)</h2>
 <div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>합병 정렬은 입력이 2개의 부분문제로 분할되고, 부분문제의 크기가 1/2로 감소하는 분할 정복 알고리즘이다.
 </code></pre></div></div>
 
@@ -34,7 +35,7 @@ if(p &lt; q){
 <div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>합병 정렬의 시간 복잡도는 O(nlogn)이다.
 </code></pre></div></div>
 
-<h1 id="퀵-정렬quick-sort">퀵 정렬(Quick Sort)</h1>
+<h2 id="퀵-정렬quick-sort">퀵 정렬(Quick Sort)</h2>
 
 <div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>퀵 정렬은 문제를 2개의 부분문제로 분할하는데, 각 부분문제의 크기가 일정하지 않은 형태의 분할 정복 알고리즘이다.
 </code></pre></div></div>
@@ -80,7 +81,7 @@ if(left &lt; right){
 </code></pre></div></div>
 <p>피봇 선정의 방식에는 일반적으로 랜덤으로 선정하는 방식과, 가장 자리 숫자 2개와 중앙의 원소를 비교해 크기가 중간 숫자를 피봇으로 사용하는 방식을 주로 사용한다.</p>
 
-<h1 id="선택-문제">선택 문제</h1>
+<h2 id="선택-문제">선택 문제</h2>
 <p>선택 문제는 n개의 숫자들 중에서 k번째로 작은 숫자를 찾는 문제이다.<br />
 선택 문제를 효율적으로 해결하는데에 있어, 퀵 정렬 알고리즘과 비슷한 방식 사용된다.<br />
 위의 예시와 동일한 배열 A = [6, 3, 11, 9, 12, 2, 8, 15, 18, 10, 7, 14] 가 있다. 이 때, 7번째로 작은 수를 찾으려한다. <br />
@@ -93,7 +94,7 @@ if(left &lt; right){
 
 <p>선택 문제에서도 피봇이 사용되기 때문에, 피봇의 선정에 따라 성능이 좌우되게 된다.</p>
 
-<h1 id="최근접-점의-쌍-찾기">최근접 점의 쌍 찾기</h1>
+<h2 id="최근접-점의-쌍-찾기">최근접 점의 쌍 찾기</h2>
 <p>최근점 점의 쌍을 찾는 문제에서도 분할 정복 알고리즘이 사용된다.</p>
 
 <p><img src="../../../img/img3.png" width="800" height="450" /></p>

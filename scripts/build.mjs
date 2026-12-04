@@ -45,6 +45,20 @@ function layout(base, page, title, description, body) {
   return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escape(title) + '</title><meta name="description" content="' + escape(description) + '"><link rel="alternate" type="application/atom+xml" href="' + base + 'feed.xml" title="윤동관의 놀이터"><meta name="theme-color" content="#ffffff"><link rel="icon" href="' + base + 'favicon.svg"><link rel="stylesheet" href="' + base + 'style.css"><script defer src="' + base + 'app.js"></script></head><body>' + header(base,page) +
     '<main id="main" class="wrap">' + body + '</main><footer><div class="wrap foot"><a class="brand" href="' + base + 'index.html">' + brand + '</a><span>© 윤동관</span></div></footer><dialog aria-labelledby="search-title"><div class="dialog-top"><h2 id="search-title">포스팅 검색</h2><button class="icon-button" aria-label="검색 닫기">' + icon('close') + '</button></div><label class="search-field">' + icon('search') + '<input type="search" aria-label="검색어" placeholder="제목, 기술 또는 태그로 검색" autocomplete="off"></label><p class="results-count" aria-live="polite"></p><div class="results">' + results + '</div></dialog></body></html>';
 }
+function withContents(body) {
+  const headings = [...body.matchAll(/<h2 id="([^"]+)">([^<]+)<\/h2>/g)];
+  if (headings.length < 3) return body;
+
+  const links = headings.map(([, id, title]) => {
+    return '<li><a href="#' + encodeURIComponent(id) + '">' + title + '</a></li>';
+  }).join('');
+  const contents = '<nav class="article-contents" aria-label="본문 목차">' +
+    '<h2>목차</h2><ol>' + links + '</ol></nav>';
+  const lede = body.match(/^<p class="article-lede">[\s\S]*?<\/p>\n/);
+  if (!lede) return contents + body;
+  return lede[0] + contents + body.slice(lede[0].length);
+}
+
 async function save(name, html) {
   const dest = path.join(output, name);
   await mkdir(path.dirname(dest), {recursive:true});
@@ -68,14 +82,14 @@ for (const post of posts) {
   if (!/^[a-z0-9-]+$/.test(post.slug)) throw Error('잘못된 글 주소: ' + post.slug);
   const body = await readFile(path.join(content,'posts',post.slug+'.html'),'utf8');
   const related = series.includes(post) ? '<aside class="related"><h2>Observability 시리즈</h2>' + series.map(p => p===post ? '<strong aria-current="page">'+escape(p.title)+'</strong>' : '<a href="'+postURL(p,'../../')+'">'+escape(p.title)+'</a>').join('') + '</aside>' : '';
-  const article = '<article class="article"><div class="article-head">' + taxonomy(post) + '<h1>' + escape(post.title) + '</h1><p>' + escape(post.description) + '</p><div class="byline"><span class="avatar">DY</span><strong>윤동관</strong><b>·</b>' + date(post) + '</div></div><div class="prose">' + body + '</div><div class="article-foot"><div class="tags">' + post.tags.map(t=>'<span>#'+escape(t)+'</span>').join('') + '</div></div>' + related + '<a class="backlink" href="../../index.html#articles">전체 포스팅 보기</a></article>';
+  const article = '<article class="article"><div class="article-head">' + taxonomy(post) + '<h1>' + escape(post.title) + '</h1><p>' + escape(post.description) + '</p><div class="byline"><span class="avatar">DY</span><strong>윤동관</strong><b>·</b>' + date(post) + '</div></div><div class="prose">' + withContents(body) + '</div><div class="article-foot"><div class="tags">' + post.tags.map(t=>'<span>#'+escape(t)+'</span>').join('') + '</div></div>' + related + '<a class="backlink" href="../../index.html#articles">전체 포스팅 보기</a></article>';
   await save('posts/'+post.slug+'/index.html',layout('../../','home',post.title+' · '+siteName,post.description,article));
 }
 try { await cp(path.join(content,'media'),path.join(output,'media'),{recursive:true}); } catch(error) { if(error.code!=='ENOENT') throw error; }
 for (const post of legacy) {
   const prefix = '../'.repeat(post.url.split('/').length - 1);
   const body = await readFile(path.join(content,'legacy',post.file),'utf8');
-  const article = '<article class="article"><div class="article-head"><span class="category">아카이브</span><h1>' + escape(post.title) + '</h1>' + date(post) + '</div><div class="prose">' + body + '</div></article>';
+  const article = '<article class="article"><div class="article-head"><span class="category">아카이브</span><h1>' + escape(post.title) + '</h1>' + date(post) + '</div><div class="prose">' + withContents(body) + '</div></article>';
   await save(post.url, layout(prefix,'home',post.title+' · '+siteName,post.title,article));
 }
 await cp(path.join(root,'img'),path.join(output,'img'),{recursive:true,filter:p=>path.basename(p)!=='.DS_Store'});
