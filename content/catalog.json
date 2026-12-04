@@ -2,7 +2,7 @@
   {
     "slug": "envoy-ai-gateway",
     "title": "Envoy AI Gateway로 LLM Gateway 구축하기",
-    "description": "LLM 호출을 한곳으로 모으고 모델 교체, 장애 대응, 서비스별 예산을 관리한 과정을 정리했습니다.",
+    "description": "Envoy AI Gateway로 LLM 호출을 한곳에서 관리하는 LLM Gateway를 구축해보자.",
     "date": "2026-11-24",
     "tags": [
       "Envoy",
@@ -14,7 +14,7 @@
   {
     "slug": "traces-tempo",
     "title": "Observability - 3. Traces와 Tempo",
-    "description": "분산 요청의 경로와 지연을 읽는 방법을 알아보고, Tempo에 트레이스를 수집합니다.",
+    "description": "Traces란 무엇이며, Tempo를 통해 어떻게 수집하고 조회할 수 있는지 알아보자.",
     "date": "2026-01-11",
     "tags": [
       "Tempo"
@@ -24,7 +24,7 @@
   {
     "slug": "logs-loki",
     "title": "Observability - 2. Logs와 Loki",
-    "description": "Kubernetes에서 Loki로 로그를 수집하고, Grafana에서 LogQL로 조회합니다.",
+    "description": "Logs란 무엇이며, Loki로 어떻게 수집하는지 알아보자.",
     "date": "2026-01-08",
     "tags": [
       "Loki",
@@ -35,7 +35,7 @@
   {
     "slug": "metrics-prometheus",
     "title": "Observability - 1. Metrics와 Prometheus",
-    "description": "메트릭의 기본 개념과 Prometheus의 수집 방식을 알아보고, Nginx 지표를 수집합니다.",
+    "description": "Metrics란 무엇이며, Prometheus로 어떻게 수집할 수 있는지 간단히 알아보자.",
     "date": "2025-11-23",
     "tags": [
       "Prometheus",
@@ -45,8 +45,8 @@
   },
   {
     "slug": "keycloak-oidc",
-    "title": "Keycloak으로 OIDC SSO 구현하기 (Argo CD·Grafana·Airflow)",
-    "description": "Keycloak에 세 서비스를 연결하고 OIDC 로그인과 그룹별 권한을 설정합니다.",
+    "title": "Keycloak으로 OIDC SSO 구현하기(with ArgoCD, Grafana, Airflow)",
+    "description": "Keycloak으로 OIDC SSO를 ArgoCD, Grafana, Airflow와 함께 구현해보자.",
     "date": "2025-09-03",
     "tags": [
       "Keycloak",
@@ -58,7 +58,7 @@
   {
     "slug": "harbor",
     "title": "Harbor로 컨테이너 레지스트리 구축하기",
-    "description": "Harbor 레지스트리를 설치하고, 이미지 업로드부터 Kubernetes 연동과 취약점 검사까지 살펴봅니다.",
+    "description": "Harbor를 통해 컨테이너 레지스트리를 구축해보자.",
     "date": "2025-06-25",
     "tags": [
       "Harbor"
@@ -67,8 +67,8 @@
   },
   {
     "slug": "kubernetes-mtls",
-    "title": "Kubernetes로 알아보는 X.509와 mTLS",
-    "description": "Kubernetes 구성 요소가 신뢰를 확인하는 데 어떤 인증서를 쓰는지 살펴봅니다.",
+    "title": "Kubernete로 알아보는 X.509와 mTLS",
+    "description": "mTLS와 X.509는 무엇이고 Kubernetes에서 어떻게 사용되는지 알아보자.",
     "date": "2025-03-28",
     "tags": [
       "Kubernetes",
@@ -80,7 +80,7 @@
   {
     "slug": "atlantis-terraform",
     "title": "Atlantis로 Terraform 협업 환경 구축하기",
-    "description": "Pull Request에서 Terraform 변경 사항을 검토하고 Atlantis로 적용합니다.",
+    "description": "Atlantis를 통해 Pull Request 기반의 Terraform 협업 환경을 만들어보자.",
     "date": "2024-12-26",
     "tags": [
       "Atlantis",
@@ -90,8 +90,8 @@
   },
   {
     "slug": "kubeadm-upgrade",
-    "title": "kubeadm으로 Kubernetes 업그레이드하기 (Rocky Linux)",
-    "description": "etcd 백업부터 컨트롤 플레인과 워커 노드 업그레이드까지 한 단계씩 진행합니다.",
+    "title": "kubeadm으로 Kubernetes Version Upgrade 하기(with Rocky Linux)",
+    "description": "Kubeadm으로 Kubernetes 버전 업그레이드해보자.",
     "date": "2024-12-26",
     "tags": [
       "Kubernetes"
@@ -101,7 +101,7 @@
   {
     "slug": "aws-terraform",
     "title": "AWS와 Terraform으로 웹 서비스 인프라 구축하기",
-    "description": "Terraform으로 AWS 네트워크와 실행 환경을 구성하고 샘플 웹 서비스를 배포합니다.",
+    "description": "AWS와 Terraform을 활용해 웹 서비스 인프라를 구축해보자.",
     "date": "2024-12-08",
     "tags": [
       "AWS",
@@ -112,7 +112,7 @@
   {
     "slug": "kubernetes-objects",
     "title": "Kubernetes 핵심 오브젝트 요약",
-    "description": "Pod부터 Deployment, Service, Ingress까지 주요 구성 요소의 역할을 그림으로 정리했습니다.",
+    "description": "Kubernetes의 핵심 오브젝트들을 그림을 통해 알아보자",
     "date": "2024-08-06",
     "tags": [
       "Kubernetes"
