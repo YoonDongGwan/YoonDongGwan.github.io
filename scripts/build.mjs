@@ -12,7 +12,6 @@ const siteName = '윤동관의 놀이터';
 const categories = ['Observability', 'Kubernetes', 'Infrastructure', 'AI', 'DevOps'];
 const feature = posts.find(p => p.slug === 'envoy-ai-gateway') || posts[0];
 const series = posts.filter(p => p.category === 'Observability').reverse();
-const legacy = JSON.parse(await readFile(path.join(content, 'legacy/index.json'), 'utf8'));
 const publicOrigin = 'https://yoondonggwan.github.io/';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
@@ -32,8 +31,8 @@ const taxonomy = post => '<span class="category">' + escape(post.category) + '</
 function coverURL(post, base) {
   return base + 'assets/covers/' + post.slug + '.png';
 }
-function card(post, base, hidden = false) {
-  return '<article class="card" data-category="' + escape(post.category) + '" data-date="' + escape(post.date) + '" data-featured="' + (post === feature) + '"' + (hidden ? ' hidden' : '') + '>' + '<a href="' + postURL(post,base) + '">' +
+function card(post, base) {
+  return '<article class="card" data-category="' + escape(post.category) + '" data-date="' + escape(post.date) + '" data-featured="' + (post === feature) + '"><a href="' + postURL(post,base) + '">' +
     '<div class="cover"><img src="' + coverURL(post,base) + '" alt="" loading="lazy"></div><div class="card-text">' + taxonomy(post) + '<h3>' + escape(post.title) + '</h3><p>' + escape(post.description) + '</p>' + date(post) + '</div></a></article>';
 }
 function header(base, page) {
@@ -46,12 +45,16 @@ function layout(base, page, title, description, body) {
     '<main id="main" class="wrap">' + body + '</main><footer><div class="wrap foot"><a class="brand" href="' + base + 'index.html">' + brand + '</a><span>© 윤동관</span></div></footer><dialog aria-labelledby="search-title"><div class="dialog-top"><h2 id="search-title">포스팅 검색</h2><button class="icon-button" aria-label="검색 닫기">' + icon('close') + '</button></div><label class="search-field">' + icon('search') + '<input type="search" aria-label="검색어" placeholder="제목, 기술 또는 태그로 검색" autocomplete="off"></label><p class="results-count" aria-live="polite"></p><div class="results">' + results + '</div></dialog></body></html>';
 }
 function withContents(body) {
-  const headings = [...body.matchAll(/<h2 id="([^"]+)">([^<]+)<\/h2>/g)];
-  if (headings.length < 3) return body;
+  const headings = [...body.matchAll(/<h([2-4]) id="([^"]+)">(.*?)<\/h\1>/gs)];
+  const primaryLevel = ['2', '3', '4'].find(level => headings.filter(heading => heading[1] <= level).length >= 3);
+  if (!primaryLevel) return body;
 
-  const links = headings.map(([, id, title]) => {
-    return '<li><a href="#' + encodeURIComponent(id) + '">' + title + '</a></li>';
-  }).join('');
+  const links = headings
+    .filter(heading => heading[1] <= primaryLevel)
+    .map(([, , id, title]) => {
+      const label = title.replace(/<[^>]+>/g, '').trim();
+      return '<li><a href="#' + encodeURIComponent(id) + '">' + label + '</a></li>';
+    }).join('');
   const contents = '<nav class="article-contents" aria-label="본문 목차">' +
     '<h2>목차</h2><ol>' + links + '</ol></nav>';
   const lede = body.match(/^<p class="article-lede">[\s\S]*?<\/p>\n/);
@@ -68,7 +71,7 @@ async function save(name, html) {
 function home() {
   const featureTitle = feature.slug === 'envoy-ai-gateway' ? 'Envoy AI Gateway로<br>LLM Gateway 구축하기' : escape(feature.title);
   return '<a class="hero" href="' + postURL(feature,'') + '"><div class="hero-art" aria-hidden="true"><img src="' + coverURL(feature,'') + '" alt="" fetchpriority="high"></div><div class="hero-copy"><span class="featured">추천 포스팅</span><h1>' + featureTitle + '</h1><p>' + escape(feature.description) + '</p><div class="byline"><span class="avatar" aria-hidden="true">DY</span><strong>윤동관</strong><b>·</b>' + date(feature) + '</div></div></a>' +
-    '<section class="archive" aria-labelledby="articles"><h2 id="articles">포스팅</h2><div class="toolbar"><div class="filters" role="group" aria-label="카테고리">' + ['전체',...categories.filter(c => posts.some(p => p.category===c))].map((c,i)=>'<button type="button" data-filter="' + escape(c) + '" aria-pressed="' + (i===0) + '">' + escape(c) + '</button>').join('') + '</div><label class="sorting">' + icon('sort') + '<select aria-label="포스팅 정렬"><option value="new">최신순</option><option value="old">오래된순</option></select>' + icon('chevron') + '</label></div><div class="cards">' + posts.filter(p=>p!==feature).map(p=>card(p,'')).join('') + card(feature,'',true) + '</div></section>';
+    '<section class="archive" aria-labelledby="articles"><h2 id="articles">포스팅</h2><div class="toolbar"><div class="filters" role="group" aria-label="카테고리">' + ['전체',...categories.filter(c => posts.some(p => p.category===c))].map((c,i)=>'<button type="button" data-filter="' + escape(c) + '" aria-pressed="' + (i===0) + '">' + escape(c) + '</button>').join('') + '</div><label class="sorting">' + icon('sort') + '<select aria-label="포스팅 정렬"><option value="new">최신순</option><option value="old">오래된순</option></select>' + icon('chevron') + '</label></div><div class="cards">' + posts.map(p=>card(p,'')).join('') + '</div></section>';
 }
 const seriesPage = '<section class="subpage"><p class="eyebrow">SERIES</p><h1>시리즈</h1><div class="series-head"><h2>Observability</h2><p>메트릭, 로그, 트레이스를 차례로 살펴보는 글 ' + series.length + '편</p></div><div class="cards">' + series.map(p=>card(p,'../')).join('') + '</div></section>';
 const aboutPage = '<section class="subpage about"><p class="eyebrow">ABOUT</p><h1>윤동관의 놀이터</h1><div class="profile"><div class="profile-icon">' + mark + '</div><div><h2>윤동관</h2><span>DevOps 엔지니어</span></div></div><p>DevOps, Cloud Native, Micro Service Architecture 등 현대적인 기술에 관심을 갖고 탐구하고 있습니다.</p><p>이 블로그에서는 제가 경험했던 상황이나, 진행했던 프로젝트를 기반으로 저와 같은 고민을 하고 계신 다른 분들을 위해 배운 점을 공유하고자 합니다.</p></section>';
@@ -76,8 +79,7 @@ const aboutPage = '<section class="subpage about"><p class="eyebrow">ABOUT</p><h
 await cp(source,output,{recursive:true});
 await save('index.html',layout('','home',siteName,'DevOps 엔지니어 윤동관의 기술 블로그',home()));
 await save('series/index.html',layout('../','series','시리즈 · '+siteName,'기술 주제별로 모아 읽는 시리즈',seriesPage));
-const oldLinks = '<section class="related old-links"><h2>이전 블로그 글</h2>' + legacy.map(p => '<a href="../' + p.url + '">' + escape(p.title) + '</a>').join('') + '</section>';
-await save('about/index.html',layout('../','about','소개 · '+siteName,'DevOps 엔지니어 윤동관을 소개합니다.',aboutPage.replace('</section>',oldLinks+'</section>')));
+await save('about/index.html',layout('../','about','소개 · '+siteName,'DevOps 엔지니어 윤동관을 소개합니다.',aboutPage));
 for (const post of posts) {
   if (!/^[a-z0-9-]+$/.test(post.slug)) throw Error('잘못된 글 주소: ' + post.slug);
   const body = await readFile(path.join(content,'posts',post.slug+'.html'),'utf8');
@@ -86,14 +88,7 @@ for (const post of posts) {
   await save('posts/'+post.slug+'/index.html',layout('../../','home',post.title+' · '+siteName,post.description,article));
 }
 try { await cp(path.join(content,'media'),path.join(output,'media'),{recursive:true}); } catch(error) { if(error.code!=='ENOENT') throw error; }
-for (const post of legacy) {
-  const prefix = '../'.repeat(post.url.split('/').length - 1);
-  const body = await readFile(path.join(content,'legacy',post.file),'utf8');
-  const article = '<article class="article"><div class="article-head"><span class="category">아카이브</span><h1>' + escape(post.title) + '</h1>' + date(post) + '</div><div class="prose">' + withContents(body) + '</div></article>';
-  await save(post.url, layout(prefix,'home',post.title+' · '+siteName,post.title,article));
-}
-await cp(path.join(root,'img'),path.join(output,'img'),{recursive:true,filter:p=>path.basename(p)!=='.DS_Store'});
-const feedPosts = posts.map(post=>({...post,url:'posts/'+post.slug+'/'})).concat(legacy);
+const feedPosts = posts.map(post=>({...post,url:'posts/'+post.slug+'/'}));
 const entries = feedPosts.map(post=>'<entry><title>'+escape(post.title)+'</title><link href="'+publicOrigin+post.url+'"/><id>'+publicOrigin+post.url+'</id><updated>'+post.date+'T00:00:00+09:00</updated><summary>'+escape(post.description || post.title)+'</summary></entry>').join('');
 await save('feed.xml','<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>'+siteName+'</title><id>'+publicOrigin+'</id><link href="'+publicOrigin+'"/><link rel="self" href="'+publicOrigin+'feed.xml"/><updated>'+posts[0].date+'T00:00:00+09:00</updated><author><name>윤동관</name></author>'+entries+'</feed>');
 await save('404.html',layout(publicOrigin,'','페이지를 찾을 수 없습니다 · '+siteName,'페이지를 찾을 수 없습니다.','<section class="subpage"><p class="eyebrow">404</p><h1>페이지를 찾을 수 없습니다</h1><a class="backlink" href="'+publicOrigin+'">포스팅 목록으로 이동</a></section>'));

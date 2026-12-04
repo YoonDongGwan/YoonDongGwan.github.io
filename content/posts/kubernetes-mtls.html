@@ -1,19 +1,28 @@
 <p class="article-lede">Kubernetes 인증서 문제를 조사할 때는 연결마다 누가 클라이언트인지, 어떤 CA를 신뢰하는지부터 확인하면 된다. kubeadm으로 구성한 클러스터를 예로 들어 API 서버와 etcd, kubelet, kubectl 사이에서 어떤 인증서를 쓰는지 살펴본다.</p>
-<h2 id="2641371265b080f2a0a6f0006872766a">X.509 인증서와 mTLS</h2>
-<h3>X.509</h3>
+<h4 id="2641371265b08061b8fad8657483d3c1">시작하며</h4>
+
+<p id="2641371265b0803687cdfec7af33cf8f">오늘은 중요하지만 맨날 까먹는 X.509와 mTLS에 대해서 정리하려고 한다.</p>
+<p id="2641371265b0800d9184cc116ae3068b">사실 X.509와 TLS, mTLS는 엔지니어로 일하다보면, 상당히 많이 듣게 되는데 정작 인증서 발급 과정을 자세히 살펴보지 않거나, 이미 구현되어 있는 경우 어떻게 동작하는지 배우더라도 금방 잊어버리기 쉽다.</p>
+<p id="2641371265b080ffa5d0c30f1cd4355b">필자 또한 마찬가지이며, 이번엔 Kubernetes와 연동해 기억해보려고 한다.</p>
+<p id="2641371265b08068a416de49f90aed68">Kubernetes Control Plane의 컴포넌트들은 API Server, Schduler, Controller Manager, ETCD가 존재한다.</p>
+<p id="2641371265b080378b08f4b3acc25a02">이 컴포넌트들은 API Server를 중심으로 상호 작용하며 Kubernetes 클러스터를 유지시킨다.</p>
+<p id="2641371265b0804c8642c81433325e1c">각 컴포넌트들은 클러스터의 핵심 부분이기 때문에 신뢰하지 못할만한 소스로부터 오는 요청을 막아야 할 필요가 있다.</p>
+<p id="2641371265b08042bb9ddd355436f213">여기에 X.509 인증서를 통한 인증 방식이 사용되고 있다.</p>
+<h4 id="2641371265b080f2a0a6f0006872766a">X.509</h4>
+
 
 <p id="2641371265b080e28452f631b34a7d12">X.509는 공개 키 인증서의 표준 형식을 정의하는 국제 표준이고, X.509 형식의 인증서를 제시함으로써 내 신원을 검증받는 것이다.</p>
 <p id="2641371265b08074a518f714f5a6a40d">X.509 인증서를 발급받기 위한 요청자는 신뢰할만한 인증 단체(CA)로부터 인증서를 발급받기 위해 자신의 신원 정보와 공개 키를 포함한 인증서 서명 요청(CSR)을 생성해 CA에 요청하면, CA의 개인키로 서명을 받고 인증서를 발급 받는다.</p>
 <p id="2641371265b080eaacdae15d1d0cb016">해당 인증서를 발급받고 통신에 사용할 때엔, 인증서를 발급한 CA의 인증서가 있어야 CA의 공개 키를 추출해 해당 인증서가 CA의 개인 키로 서명을 받았다는 것을 검증할 수 있다.<br>
 주로 SSL/TLS 보안 통신에 X.509 기반 인증서가 사용되며, Kubernetes Control Plane 내 컴포넌트 간의 mTLS 통신에 사용되고 있다.</p>
-<h3 id="2641371265b080b6abd2e88f23f53714">TLS/mTLS</h3>
+<h4 id="2641371265b080b6abd2e88f23f53714">TLS/mTLS</h4>
 
 <p id="2641371265b080c9a9bbc8cc3a2fdc00">TLS란 클라이언트와 서버 간 통신 데이터를 암호화해주는 보안 프로토콜인데, 일반적으로 서버 측에서 X.509 인증서를 발급받고 해당 인증서로 TLS 통신을 구현해 클라이언트와의 통신이 안전함을 증명한다.</p>
 <p id="2641371265b0805f82f8f4fc9c424e78">mTLS란 서버뿐만이 아닌, 클라이언트도 인증서를 통해 자신이 안전한 사용자임을 증명하고, 서버 측에서는 서버 측에서 알고 있는 인증서를 가진 요청만 허용해주어 더 안전한 통신을 가능하게 해주는 상호 인증 방식이다.</p>
 <p id="2641371265b0806eafeec8fd59941d72">Kubernetes Control Plane의 컴포넌트들은 X.509 인증서로 상호 인증(mTLS)된 클라이언트-서버 간 통신만 허용하고 있다.</p>
 <p id="2641371265b0800492f3c1ef1364e637">클라이언트는 서버 측에 요청을 보낼 때 검증된 인증서를 같이 보내고, 서버에서는 이를 검증하여 통과된 사용자에게 응답을 주는 방식이고, 이 때 서버의 인증서도 클라이언트 측에서 검증된다.</p>
 <p id="2641371265b080079458ff0f0081787b">컨트롤 플레인 내 통신에 사용되는 모든 인증서들은 <code>/etc/kubernetes</code>와 <code>/etc/kubernetes/pki</code> 경로에 있다.</p>
-<h2 id="2641371265b080d98224d6a6ff7a10e6">API 서버의 인증서 설정</h2>
+<h4 id="2641371265b080d98224d6a6ff7a10e6">Kubernetes Control Plane</h4>
 
 <p id="2641371265b0803ba331f02236db8294">Control Plane 컴포넌트들은 <code>/etc/kubernetes/manifest</code> 경로에 정의된대로 Static Pod로 실행되는데, <code>kube-apiserver.yaml</code>에는 다른 컴포넌트와의 통신에 필요한 인증서와 키를 명시할 수 있다.</p>
 <pre id="2641371265b080b58af3e994c786e03c"><code data-language="YAML"> ...
@@ -120,7 +129,7 @@ Certificate:
         87:11:5e:cd
 </code></pre>
 <p id="2641371265b080b7a4c1cfbdd5c3b973">위 인증서는 kubernetes CA의 서명을 받아 발급받은 인증서이며, 발급자, 발급날짜, API Server의 공개키와 CA의 서명이 담긴 모습을 확인할 수 있다.</p>
-<h2 id="2641371265b080febdb2d086af76dc5a">API 서버와 etcd</h2>
+<h4 id="2641371265b080febdb2d086af76dc5a">API Server - ETCD</h4>
 
 <p id="2641371265b080288a45eb810f560ed7">ETCD에서 사용하는 인증서는 <code>/etc/kubernetes/pki/etcd</code> 경로에 위치해있는데, 이는 ETCD 서버의 manifest 파일에 명시되어있다.</p>
 <pre id="2641371265b080fab6f0d39e3ee04c9d"><code data-language="YAML">...
@@ -283,7 +292,7 @@ Certificate:
 apiserver-etcd-client.crt: OK
 </code></pre>
 <p id="2641371265b0801099c7e00e12a85a5d"><code>OK</code> 가 출력되었고 이는 ETCD 서버에서 신뢰할 수 있는 인증서라는 의미가 된다.</p>
-<h2 id="2641371265b08092bd4ef2d80d5bcb6a">컨트롤러 매니저와 스케줄러</h2>
+<h4 id="2641371265b08092bd4ef2d80d5bcb6a">API Server - Controller Manager, Scheduler</h4>
 
 <p id="2641371265b080d7ac4dc765188727ab">Static Pod로 실행되는 Controller Manager의 Manifest 파일을 살펴보자.</p>
 <pre id="2641371265b080b2bcd2c9736578f228"><code data-language="YAML">[dgyoon@kube-master manifests]# cat kube-controller-manager.yaml
@@ -355,7 +364,7 @@ controller.crt: OK
 </code></pre>
 <p id="2641371265b080cea2a3c1a76ba99e4f">이와 동일하게 Scheduler의 인증서도 <code>/etc/kubernetes/scheduler.conf</code>에 존재하고 동일한 과정을 통해 확인해볼 수 있다.</p>
 <p id="2641371265b08089ae6ced500cf3b1a4">API Server가 Controller Manager와 Scheduler에 요청을 보내는 클라이언트 입장일 때 사용되는 인증서가 따로 지정되지 않는 이유는 API Server는 두 컴포넌트에게 요청을 받기만 할 뿐 보내지는 않기 때문이다.</p>
-<h2 id="2641371265b08056a7f1cc9a29f7e0ec">API 서버와 kubelet</h2>
+<h4 id="2641371265b08056a7f1cc9a29f7e0ec">API Server - Kubelet</h4>
 
 <p id="2641371265b0804f9787d68cf9e2bd55"><code>systemctl</code>로 Kubelet의 실행 상태를 확인해볼 수 있다.</p>
 <pre id="2641371265b08064a864d15a0b342a2a"><code data-language="YAML">[dgyoon@kube-master kubernetes]# systemctl status kubelet
@@ -422,7 +431,7 @@ authentication:
 <pre id="2641371265b080e1b121ef9b00bfffb6"><code data-language="YAML">[dgyoon@kube-master pki]# openssl verify -CAfile /etc/kubernetes/pki/ca.crt /etc/kubernetes/pki/apiserver-kubelet-client.crt
 /etc/kubernetes/pki/apiserver-kubelet-client.crt: OK
 </code></pre>
-<h2 id="2641371265b08048894fe6be84119a69">kubectl의 클라이언트 인증</h2>
+<h4 id="2641371265b08048894fe6be84119a69">API Server - Kubectl</h4>
 
 <p id="2641371265b08042b6bed7a06e45d01c">관리자가 사용하는 <code>kubectl</code>명령어는 API Server로 쉽게 요청을 보내주는 클라이언트 측 명령어에 불과하다.</p>
 <p id="2641371265b08015b874f29228c7e9dc">즉, <code>kubectl</code> 명령어를 사용하는 클라이언트 역시 자신이 신뢰할 수 있는 사용자라는 것을 인증서를 통해 증명해야한다.</p>
@@ -442,7 +451,7 @@ users:
 [dgyoon@kube-master .kube]# openssl verify -CAfile /etc/kubernetes/pki/ca.crt kubectl.crt
 kubectl.crt: OK
 </code></pre>
-<h2 id="2641371265b080b18dbfcfc78209e8b4">정리</h2>
+<h4 id="2641371265b080b18dbfcfc78209e8b4">마치며</h4>
 
 <p id="2641371265b0807ca197c7c9a025054f">이번 글에서는 Kubernetes Control Plane 컴포넌트 간의 통신이 mTLS로 상호 인증을 통해 보호되며, X.509 인증서를 사용한다는 것을 정리했다.</p>
 <p id="2641371265b080868fefd2587cc1498e">그리고 그 과정에 사용되는 인증서들을 하나씩 검증해보았고 모두 검증이 되는 것을 확인했다.</p>

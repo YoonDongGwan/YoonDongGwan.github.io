@@ -1,6 +1,17 @@
 <p class="article-lede">응답이 느려졌다는 사실을 메트릭으로 확인한 다음에는, 요청이 어느 서비스에서 시간을 가장 많이 썼는지 찾아야 한다. 분산 트레이스의 기본 단위인 스팬을 살펴보고, Spring Boot 예제의 트레이스를 OpenTelemetry로 수집해 Grafana에서 조회해 본다.</p>
-<h2 id="2e51371265b0804db2c1c675bf871aa7">트레이스로 요청의 경로 읽기</h2>
-<h3>Traces란 무엇인가?</h3>
+<h3 id="2e51371265b0802c950ce321d869ccd8">Observability란?</h3>
+
+<ul>
+<li id="2e51371265b080c78cbaf83c807d6704">관찰 가능성(Observability)이란 시스템의 내부 상태를 외부에서 관찰 가능한 데이터를 통해 이해하고 분석할 수 있는 능력을 의미한다.</li>
+<li id="2e51371265b08091a157eff5b13e428b">Observability에서 다루는 대표적인 데이터는 다음 세 가지이다.<ul>
+<li id="2e51371265b080ffaab0fec5aeadc57b">Metrics</li>
+<li id="2e51371265b0800baf4ad9fad1771758">Logs</li>
+<li id="2e51371265b08087a010fe33be52f991">Traces</li>
+</ul></li>
+<li id="2e51371265b080879654ea41f698d2fb">이전 글에서는 Metrics(Prometheus), Logs(Loki)를 살펴보았고, 이번 글에서는 Traces가 무엇인지, 그리고 Tempo를 통해 어떻게 수집하고 조회하는지 알아보도록 하자.</li>
+</ul>
+<h3 id="2e51371265b0804db2c1c675bf871aa7">Traces란 무엇인가?</h3>
+
 
 <ul>
 <li id="2e51371265b0802cb5abd433c70c2d50">Trace는 하나의 요청(Request)이 시스템을 통과하면서 거치는 전체 흐름을 추적한 데이터이다.</li>
@@ -27,7 +38,7 @@
 </ul></li>
 </ul></li>
 </ul>
-<h3 id="2e51371265b0805ab9e6ed2d19d0ebb4">간단한 예시</h3>
+<h4 id="2e51371265b0805ab9e6ed2d19d0ebb4">간단한 예시</h4>
 
 <pre id="2e51371265b0804494affca257d32e84"><code data-language="Plain Text">Trace
  ├─ Span: HTTP GET /order
@@ -50,8 +61,8 @@
 </ul></li>
 <li id="2e51371265b0802dbfb1e183c151a798">Traces는 하나의 요청이 어느 구간에서 병목 현상이 생기는지를 파악하는데 용이하다.</li>
 </ul>
-<h2 id="2e51371265b0807caf37eb601889cc1e">Tempo와 OpenTelemetry의 역할</h2>
-<h3>Tempo란 무엇인가?</h3>
+<h3 id="2e51371265b0807caf37eb601889cc1e">Tempo란 무엇인가?</h3>
+
 
 <ul>
 <li id="2e51371265b0809f885cc21c3484b17b">Tempo는 Grafana Labs에서 개발한 분산 트레이싱 백엔드 시스템이다.</li>
@@ -59,19 +70,19 @@
 </ul>
 <h3 id="2e51371265b080f49fbff91c9987e68a">Tempo의 특징</h3>
 
-<h3 id="2e51371265b08030839cce99d1579da6">최소 인덱싱 구조</h3>
+<h4 id="2e51371265b08030839cce99d1579da6">최소 인덱싱 구조</h4>
 
 <ul>
 <li id="2e51371265b080118561dbf911a506a9">Tempo는 Trace ID로 개별 요청을 조회할 수 있다. Grafana에서 로그에 연결된 Trace ID를 따라가면 특정 요청의 흐름을 파악하기 쉽다.</li>
 <li id="2e51371265b080088146d65c44f49f28">트레이스 데이터는 AWS S3 같은 오브젝트 스토리지에 저장할 수 있다.</li>
 </ul>
-<h3 id="2e51371265b080bdbf28fa8e86220d86">Grafana와의 강력한 연계</h3>
+<h4 id="2e51371265b080bdbf28fa8e86220d86">Grafana와의 강력한 연계</h4>
 
 <ul>
 <li id="2e51371265b080ba9528f3cf0e425012">Tempo는 Grafana 생태계와 자연스럽게 연동된다.</li>
 <li id="2e51371265b080d2a6dac1e56b6a8c59">로그와 트레이스를 연결해 두면 Grafana에서 오류 로그를 클릭해 해당 트레이스를 열고, 문제 구간의 스팬을 확인할 수 있다.</li>
 </ul>
-<h3 id="2e51371265b080d79727c007611d0f8b">OpenTelemetry 기반</h3>
+<h4 id="2e51371265b080d79727c007611d0f8b">OpenTelemetry 기반</h4>
 
 <ul>
 <li id="2e51371265b08088abfcd82f7cd6921d">Tempo는 OpenTelemetry(OTel) 표준 기반으로 언어, 프레임워크에 종속되지 않는 구조이다.</li>
@@ -96,15 +107,15 @@
 <li id="2e51371265b080b9894bca88ad3cc392">Grafana에서 Trace 조회</li>
 </ol>
 <hr>
-<h2 id="2e51371265b080cc82c9f1ea5a477eb4">Kubernetes에서 트레이스 수집하기</h2>
+<h3 id="2e51371265b080cc82c9f1ea5a477eb4">Tempo 설치 및 사용 방법 (Kubernetes)</h3>
 
 <p id="2e51371265b080beb96fca57f9fb1194">이번에도 Kubernetes 환경에서 Helm Chart를 사용해 설치해보자.</p>
-<h3 id="2e51371265b08070962dc67765f15b3f">1. Helm Repo 추가</h3>
+<h4 id="2e51371265b08070962dc67765f15b3f">1. Helm Repo 추가</h4>
 
 <pre id="2e51371265b0809d8baacb37be30bcda"><code data-language="Plain Text">helm repo add grafana https://grafana.github.io/helm-charts
 helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts
 helm repo update</code></pre>
-<h3 id="2e51371265b080fd8f06fb1687aca7f2">2. Tempo 설치</h3>
+<h4 id="2e51371265b080fd8f06fb1687aca7f2">2. Tempo 설치</h4>
 
 <pre id="2e51371265b080e09d82f396e2c5acc7"><code data-language="YAML"># tempo-values.yaml
 
@@ -138,7 +149,7 @@ traces:
 <ul>
 <li id="2e51371265b0800e9aa9dd6876600220">설치 후 Tempo는 OpenTelemetry Collector로부터 OTLP 포맷의 트레이스를 수신할 준비가 된다.</li>
 </ul>
-<h3 id="2e51371265b080e48242e3e71380c574">3. OpenTelemetry Operator, Collector 설치</h3>
+<h4 id="2e51371265b080e48242e3e71380c574">3. OpenTelemetry Operator, Collector 설치</h4>
 
 <ul>
 <li id="2e51371265b080cb8812ffef4c15385f"><a href="https://opentelemetry.io/docs/platforms/kubernetes/helm/">OpenTelemetry Helm Charts</a></li>
@@ -217,7 +228,7 @@ config:
 NAME                                          READY   STATUS    RESTARTS   AGE
 my-opentelemetry-collector-79fcfdd84c-kdq5s   1/1     Running   0          29s
 my-opentelemetry-operator-86d4b4cfbb-ttdz7    2/2     Running   0          2m47s</code></pre>
-<h3 id="2e51371265b08069bd2cc46b51ca862f">4. OpenTelemetry 자동 계측 설정</h3>
+<h4 id="2e51371265b08069bd2cc46b51ca862f">4. OpenTelemetry Auto Instrumentation</h4>
 
 <ul>
 <li id="2e51371265b080fdb9b0e473fd0f33c9"><a href="https://opentelemetry.io/docs/platforms/kubernetes/operator/automatic/">Injecting Auto-instrumentation</a></li>
@@ -248,7 +259,7 @@ spec:
     env:
       - name: OTEL_METRICS_EXPORTER
         value: none</code></pre>
-<h3 id="2e51371265b080e6a7cff90ed8645a8d">5. Spring Boot 예제 배포</h3>
+<h4 id="2e51371265b080e6a7cff90ed8645a8d">5. Sample Spring Boot Application</h4>
 
 <ul>
 <li id="2e51371265b080e99a48d7eb45e8c84f"><a href="https://spring.io/guides/gs/spring-boot">Getting Started | Building an Application with Spring Boot</a></li>
@@ -269,7 +280,7 @@ spec:
   - image: sample-spring-boot-app
     imagePullPolicy: Never
     name: spring-boot-app</code></pre>
-<h3 id="2e51371265b0801d9663f27561458c7e">6. Grafana 설치</h3>
+<h4 id="2e51371265b0801d9663f27561458c7e">6. Grafana 설치</h4>
 
 <pre id="2e51371265b0808b9c82fc866caac850"><code data-language="YAML">helm install grafana grafana/grafana -n [NAMESPACE]</code></pre>
 <pre id="2e51371265b080b687edd91bc9d6caa5"><code data-language="YAML">PS C:\Users\USER\workspace\tmp&gt; kubectl get po -n grafana
@@ -280,11 +291,11 @@ grafana-75974bdf48-p7plw                1/1     Running   0          2m21s</code
 </ul>
 <figure id="2e51371265b080c9ac0ece766f3ca9a2"><img src="../../media/traces-tempo-2e513712-65b0-80c9-ac0e-ce766f3ca9a2.png" alt="" loading="lazy"></figure>
 <figure id="2e51371265b080c0b1b1eb76c2f16cb6"><img src="../../media/traces-tempo-2e513712-65b0-80c0-b1b1-eb76c2f16cb6.png" alt="" loading="lazy"></figure>
-<h3 id="2e51371265b080edb37ce66e569a1fff">7. Grafana에 Tempo 데이터 소스 연결</h3>
+<h4 id="2e51371265b080edb37ce66e569a1fff">6. Tempo Datasource 생성</h4>
 
 <figure id="2e51371265b08016b543de5ebbf58775"><img src="../../media/traces-tempo-2e513712-65b0-8016-b543-de5ebbf58775.png" alt="" loading="lazy"></figure>
 <figure id="2e51371265b0809bb80ee5db3d514311"><img src="../../media/traces-tempo-2e513712-65b0-809b-b80e-e5db3d514311.png" alt="" loading="lazy"></figure>
-<h3 id="2e51371265b0808fa69ccd9c84b0c61c">8. 트레이스 조회</h3>
+<h4 id="2e51371265b0808fa69ccd9c84b0c61c">7. Traces 조회 </h4>
 
 <ul>
 <li id="2e51371265b0803da144d9486403eb1d">이제 서비스 Pod에 HTTP 요청을 보내보고 Tempo에 수집이 되는지 확인해보자.</li>
@@ -296,8 +307,8 @@ Greetings from Spring Boot!</code></pre>
 <ul>
 <li id="2e51371265b0801b9247d42f3c6bd295">실습에서는 테스트 요청의 Trace ID로 조회했다. 운영 중에는 Grafana에서 관련 로그나 메트릭에 연결된 트레이스를 열어 문제 구간을 좁힐 수 있다.</li>
 </ul>
-<h2 id="2e51371265b080f3bccaceb2f05d5bef">메트릭, 로그, 트레이스를 연결해서 보기</h2>
-<h3>마치며</h3>
+<h3 id="2e51371265b080f3bccaceb2f05d5bef">마치며</h3>
+
 
 <ul>
 <li id="2e51371265b080cf9f3bf9f227370e78">Traces는 분산 시스템에서 하나의 요청이 시스템을 어떻게 통과했는가를 보여주는 가장 강력한 도구이다.</li>

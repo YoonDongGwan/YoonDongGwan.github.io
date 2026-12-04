@@ -6,7 +6,7 @@
 <li id="2e21371265b080b3a5eaf7fe445876bc">쿠버네티스란 컨테이너 애플리케이션 서버를 스케줄링하고 관리하기 위한 오픈소스 플랫폼</li>
 <li id="2e21371265b08024bac2cd9ef88c9741">컨테이너의 생명주기를 담당하는 컨테이너 런타임이 설치되어있는 노드 여러 대를 하나처럼 클러스터링하여 컨테이너를 스케줄링하고 오케스트레이션하는 플랫폼</li>
 </ul>
-<h2 id="2e21371265b080428253d00c9c0cda0f">Control Plane</h2>
+<h3 id="2e21371265b080428253d00c9c0cda0f">Control Plane</h3>
 
 <figure id="2e21371265b08054ba12e27f4a7237f3"><img src="../../media/kubernetes-objects-2e213712-65b0-8054-ba12-e27f4a7237f3.png" alt="컨트롤 플레인 구성도" loading="lazy"></figure>
 <ul>
@@ -17,7 +17,7 @@
 <li id="2e21371265b0807b9922f1cf269b3787"><code>Kube Controller Manager</code>는 <code>ReplicaSet Controller</code>, <code>StatefulSet Controller</code> 등 쿠버네티스 리소스 컨트롤러를 제어하는 컴포넌트</li>
 <li id="2e21371265b0801dbce0e8a853236367"><code>Kubelet</code>은 <code>Pod</code>를 생성, 실행하고 모니터링하는 <code>Node</code>의 에이전트</li>
 </ul>
-<h2 id="2e21371265b0808a905fd7cc6d65e2c5">Node</h2>
+<h3 id="2e21371265b0808a905fd7cc6d65e2c5">Node</h3>
 
 <figure id="2e21371265b080f784f5fe3114030750"><img src="../../media/kubernetes-objects-2e213712-65b0-80f7-84f5-fe3114030750.png" alt="노드 구성도" loading="lazy"></figure>
 <ul>
@@ -27,7 +27,7 @@
 <li id="2e21371265b080cf99fcfeabe6d836bb"><code>Container Runtime</code>은 CRI(Container Runtime Interface) 요구사항을 만족하는 컨테이너 실행·관리 소프트웨어 계층</li>
 <li id="2e21371265b080baaa61ce472c62c54b"><code>Control Plane</code> 컴포넌트가 배치된 노드를 <code>Master Node</code>, 그 외 컨테이너가 배치된 노드를 <code>Worker Node</code>라고 함.</li>
 </ul>
-<h2 id="2e21371265b08064a3e6c0592e727e35">Pod</h2>
+<h3 id="2e21371265b08064a3e6c0592e727e35">Pod</h3>
 
 <figure id="2e21371265b080e1bbc6c3138d2c951f"><img src="../../media/kubernetes-objects-2e213712-65b0-80e1-bbc6-c3138d2c951f.png" alt="파드 구성도" loading="lazy"></figure>
 <ul>
@@ -36,14 +36,14 @@
 <li id="2e21371265b080a6be65e1ff2550b4da"><code>pause</code> 컨테이너란 파드의 스케줄링 시 컨테이너 런타임에 의해 생성되는 리눅스 네트워크 네임스페이스를 유지하기 위해 파드의 생명주기동안 함께하는 컨테이너</li>
 <li id="2e21371265b0807c9dd3d8b7ea5321b2">파드 내 컨테이너들은 같은 네트워크 네임스페이스를 공유하기 때문에 <code>localhost</code>로 서로 통신이 가능하고, <code>Volume</code>도 공유할 수 있음.</li>
 </ul>
-<h2 id="2e21371265b08079a931d4ebe7e80ff7">ReplicaSet</h2>
+<h3 id="2e21371265b08079a931d4ebe7e80ff7">ReplicaSet</h3>
 
 <figure id="2e21371265b08035b71ccc4f1d10659c"><img src="../../media/kubernetes-objects-2e213712-65b0-8035-b71c-cc4f1d10659c.png" alt="레플리카셋 구성도" loading="lazy"></figure>
 <ul>
 <li id="2e21371265b08089b24fdac9aa982614">레플리카셋이란 쿠버네티스에서 <code>Pod</code>의 <code>복제본 수</code>를 정의하고 유지하는 리소스</li>
 <li id="2e21371265b080049d0fc9de91059d3b"><code>ReplicaSet Controller(Kube Controller Manager)</code>에서 <code>Pod</code>의 복제본 수를 감시하다가 레플리카셋 정의와 달라지면 <code>Kube API Server</code>에 요청</li>
 </ul>
-<h2 id="2e21371265b0803ca0adcc8e12a94641">Deployment</h2>
+<h3 id="2e21371265b0803ca0adcc8e12a94641">Deployment</h3>
 
 <figure id="2e21371265b080b9a58ff4beca6f28b3"><img src="../../media/kubernetes-objects-2e213712-65b0-80b9-a58f-f4beca6f28b3.png" alt="디플로이먼트 구성도" loading="lazy"></figure>
 <ul>
@@ -51,7 +51,7 @@
 <li id="2e21371265b080a8bf52f74edd0bd7ec">사용자는 직접 <code>Pod</code>나 <code>ReplicaSet</code>을 관리하지 않고, 디플로이먼트를 통해 원하는 상태만 정의하면 됨</li>
 <li id="2e21371265b080d086eed219780f4960">디플로이먼트는 내부적으로 <code>ReplicaSet</code>을 생성·관리하며, 실제 <code>Pod</code>의 생성과 유지는 <code>ReplicaSet</code>이 담당</li>
 </ul>
-<h2 id="2e21371265b08084a922ebbe72b7938c">StatefulSet</h2>
+<h3 id="2e21371265b08084a922ebbe72b7938c">StatefulSet</h3>
 
 <figure id="2e21371265b0804aac09e088d5bc111a"><img src="../../media/kubernetes-objects-2e213712-65b0-804a-ac09-e088d5bc111a.png" alt="스테이트풀셋 구성도" loading="lazy"></figure>
 <ul>
@@ -60,7 +60,7 @@
 <li id="2e21371265b0807cb20dd13557f527ff">각 <code>Pod</code>가 고유한 식별자를 가지며, 재시작·재스케줄링 이후에도 이름과 스토리지가 유지됨</li>
 <li id="2e21371265b0800880d0f0c6b7abdceb">주로 Stateless한 애플리케이션은 <code>Deployment</code>, 데이터베이스, 메시지 큐처럼 상태 값을 보존해야 하는 서비스들은 스테이트풀셋으로 생성</li>
 </ul>
-<h2 id="2e21371265b08057b06ad50ce1b1103b">DaemonSet</h2>
+<h3 id="2e21371265b08057b06ad50ce1b1103b">DaemonSet</h3>
 
 <figure id="2e21371265b080029aa5f5c299fa3098"><img src="../../media/kubernetes-objects-2e213712-65b0-8002-9aa5-f5c299fa3098.png" alt="데몬셋 구성도" loading="lazy"></figure>
 <ul>
@@ -69,7 +69,7 @@
 <li id="2e21371265b08045aad0f949b8bb1b31"><code>replicas</code> 값을 직접 지정하지 않음</li>
 <li id="2e21371265b080edbce2ffc90b2e7b0b">애플리케이션보다는 클러스터 인프라/에이전트 성격의 워크로드에 사용</li>
 </ul>
-<h2 id="2e21371265b080baa294c8a127c3d0ad">Service</h2>
+<h3 id="2e21371265b080baa294c8a127c3d0ad">Service</h3>
 
 <figure id="2e21371265b080fe9edbef56c86901c8"><img src="../../media/kubernetes-objects-2e213712-65b0-80fe-9edb-ef56c86901c8.png" alt="서비스 구성도" loading="lazy"></figure>
 <ul>
@@ -78,7 +78,7 @@
 <li id="2e21371265b08090a370c35bb6d343ee">서비스는 <code>label selector</code>를 사용해 대상 <code>Pod</code> 집합을 자동으로 추적</li>
 <li id="2e21371265b0802cae99fd6d4a1c8454">서비스 유형은 <code>ClusterIP</code>, <code>NodePort</code>, <code>LoadBalancer</code></li>
 </ul>
-<h2 id="2e21371265b080ac8f68db962261b1ea">Ingress</h2>
+<h3 id="2e21371265b080ac8f68db962261b1ea">Ingress</h3>
 
 <figure id="2e21371265b080ab8151c6b7327262c2"><img src="../../media/kubernetes-objects-2e213712-65b0-80ab-8151-c6b7327262c2.png" alt="인그레스 구성도" loading="lazy"></figure>
 <ul>

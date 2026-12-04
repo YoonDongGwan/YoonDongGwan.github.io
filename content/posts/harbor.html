@@ -1,20 +1,20 @@
 <p class="article-lede">외부 컨테이너 레지스트리에 접근하기 어렵거나 이미지 인증과 보안 검사를 직접 관리해야 할 때 Harbor를 고려할 수 있다. 도입을 검토한 이유부터 이미지를 올리고, Kubernetes에서 가져오고, 취약점 검사 결과를 확인하는 과정까지 정리한다.</p>
 <p id="2641371265b080648f99eceee9ced208">Harbor란 CNCF(Cloud Native Computing Foundation)에서 관리되는 오픈소스 컨테이너 이미지 레지스트리이다.</p>
-<h2 id="2641371265b080f29d22c3a3706e6501">Harbor 도입을 고려할 때</h2>
+<h3 id="2641371265b080f29d22c3a3706e6501">Harbor를 써야 하는 이유</h3>
 
 <p id="2641371265b080bba95bddf3b8d50c3b">Amazon EKS에는 Amazon ECR을, Google Kubernetes Engine에는 Artifact Registry를 연동할 수 있다.</p>
 <p id="2641371265b0807a81c9cea32dd953e1">클라우드 밖에서 실행되는 환경이라면 외부 네트워크 접근, 인증 갱신, 이미지 검사 비용을 함께 따져봐야 한다.</p>
 <p id="2641371265b080008c0be9cb28999ab8">아래의 경우 Harbor 도입을 고민해볼 수 있다.</p>
-<h3 id="2641371265b0800c8ed5e8a0d79e8d39">외부 이미지 저장소를 사용할 수 없는 경우</h3>
+<h4 id="2641371265b0800c8ed5e8a0d79e8d39">외부 이미지 저장소를 사용할 수 없는 경우</h4>
 
 <p id="2641371265b0805c81b0e830a782dfb4">개발 환경이 내부 인트라넷망으로 구성되어 외부 인터넷망과 통신할 수 없어 Docker Hub는 물론 AWS ECR, GCP Artifact Registry도 사용할 수 없는 경우라면 Harbor를 자체적으로 구성해 사용할 수 있다.</p>
-<h3 id="2641371265b08047ad3ce1289a3ddd54">외부 이미지 저장소 인증 토큰을 주기적으로 갱신시켜야 하는 경우</h3>
+<h4 id="2641371265b08047ad3ce1289a3ddd54">외부 이미지 저장소 인증 토큰을 주기적으로 갱신시켜야 하는 경우</h4>
 
 <p id="2641371265b080f2a6ebdcda106e1632">AWS ECR의 경우 기본적으로 레지스트리 인증 토큰이 12시간만 유효하다.</p>
 <p id="2641371265b0806f9e23d3cf2ce91a99">AWS EKS 내부에서는 자체적인 절차를 통해 토큰을 갱신시킬 필요가 없지만, 다른 계정에 있는 이미지를 사용해야 하거나, 개발 환경이 아예 AWS와 분리되어있다면 12시간마다 토큰을 갱신시켜줘야 이미지를 Pull 할 수 있다.</p>
 <blockquote id="2641371265b080c19ba0c9b8ccf8ba2c">The generated token is valid for 12 hours, which means developers running and managing container images have to re-authenticate every 12 hours manually, or script it to generate a new token, which can be somewhat cumbersome in a CI/CD environment.</blockquote>
 <p id="2641371265b0808e9372c09083bb3b91">이 경우 Harbor를 구축해 Harbor의 계정 만료 시간 설정을 통해 원하는 주기를 조절하여 또는 무기한으로 인증하여 사용할 수 있다.</p>
-<h3 id="2641371265b080a0bf1ffceb9e1c77ed">외부 이미지 저장소 비용을 절약하려는 경우</h3>
+<h4 id="2641371265b080a0bf1ffceb9e1c77ed">외부 이미지 저장소 비용을 절약하려는 경우</h4>
 
 <p id="2641371265b080f3b1bef0f8b968cbda">AWS ECR, GCP Artifact Registry 등 컨테이너 이미지 저장소 비용은 일반적으로 높지 않다.</p>
 <p id="2641371265b0805cb697fcc3370f2a4c">그럼에도 불구하고 저장소의 사용량이 많아 비용이 높게 책정되는 경우도 있을 것이고, 특히 이미지 취약점 스캔 비용이 높게 책정될 수 있다.</p>
@@ -23,7 +23,7 @@
 <p id="2641371265b080b383bad9c7ffae1066">필자의 경우 <strong>외부 이미지 저장소 인증 토큰을 주기적으로 갱신시켜야 하는 경우</strong> 때문에 개발 환경(온-프레미스 쿠버네티스 클러스터)에서 사용하는 저장소를 AWS ECR에서 Harbor로 변경하여 구성해놓았다.</p>
 <p id="2641371265b080ae9e8af21ab1d4e9a0">“갱신 그거 그냥 주기적으로 자동화시켜놓으면 되는거 아닌가요?” 라는 의문이 들 수 있지만, 필자는 관리 포인트를 가급적 줄이고 싶었고(갱신 배치 설정 및 수행 여부 확인 등), 내부 환경에 필요한 이미지를 굳이 외부에 저장할 이유는 없다고 생각했다.</p>
 <p id="2641371265b080ecbfc7f5ad224fb2dc">AWS EKS 환경에서는 AWS ECR을 사용 중이며, GCP GKE를 사용했을 때에도 GCP Artifact Registry를 사용했다.</p>
-<h2 id="2641371265b08018bb18f3d2dc547141">Harbor 설치와 이미지 업로드</h2>
+<h3 id="2641371265b08018bb18f3d2dc547141">설치 &amp; 사용</h3>
 
 <p id="2641371265b080fc9cb5e9f60d3023dd">Kubernetes 환경에 설치하고 이를 사용해보는 간단한 예제이다.</p>
 <p id="2641371265b080e3847acd1e26eccd85"><a href="https://goharbor.io/docs/">Harbor 공식 문서</a>를 기반하여 작성하였고 Kubernetes 클러스터에 배포할 것이기에 Helm을 통해 설치하였다.</p>
@@ -59,7 +59,7 @@ harbor-trivy-0                      1/1     Running   0          8d
 <pre id="2641371265b0800fa81bcaac23d548da"><code data-language="Bash">docker login -u robot$[ROBOT_ACCOUNT_NAME] -p [ROBOT_ACCOUNT_SECRET] [HARBOR_URL]
 </code></pre>
 <p id="2641371265b080f9a26fe569794bd319">해당 인증 후 <code>docker push, docker pull</code> 을 통해 성공적으로 이미지를 저장하고 가져올 수 있다.</p>
-<h2 id="2641371265b08092bf74e5089cf7f158">Kubernetes에서 이미지 가져오기</h2>
+<h4 id="2641371265b08092bf74e5089cf7f158">Kubernetes ImagePullSecret</h4>
 
 <p id="2641371265b08059afdef2183ba3e434">Kubernetes 클러스터에 생성할 이미지를 Harbor에 저장했다면, 적절한 인증 정보를 기입해주어야 해당 이미지를 Pull 하여 Pod가 생성될 것이다.</p>
 <pre id="2641371265b08031a978fe26dd63504d"><code data-language="Bash">kubectl create secret docker-registry [SECRET_NAME] \\
@@ -68,12 +68,12 @@ harbor-trivy-0                      1/1     Running   0          8d
 --docker-server=[HARBOR_URL]
 </code></pre>
 <p id="2641371265b080d7b4dee1bd9eab7f1e">그 후 생성된 Secret을 Deployment의 Pod 템플릿에 <code>imagePullSecrets</code>를 설정하거나 사용하는 ServiceAccount에 같은 Secret을 연결한다.</p>
-<h2 id="2641371265b080f69d03febe29059a25">업로드한 이미지의 취약점 확인하기</h2>
+<h4 id="2641371265b080f69d03febe29059a25">취약점 스캔</h4>
 
 <p id="2641371265b0804f82b8f7610ee6e11b">생성한 Project의 Configuration에서 <strong>Vulnerability scanning - [Automatically scan images on push]</strong> 을 통해 이미지를 Push 할 때마다 취약점 스캔을 할지 정할 수 있으며, 업로드된 이미지 하나를 클릭해 조회해보면 어떤 취약점이 발견되고 어느 버전으로 업데이트 해야 하는지 확인할 수 있다.</p>
 <figure id="2641371265b080df80fce44ec650ce40"><img src="../../media/harbor-26413712-65b0-80df-80fc-e44ec650ce40.png" alt="" loading="lazy"></figure>
 <p id="2641371265b0803992daf9d941779d81">그 외에도 다른 레지스트리와 연동해 Replication 하는 기능이나, 이미지 삭제 정책, Webhook을 설정할 수 있으니 공식 문서를 참고해 필요한 기능을 사용해보면 좋다.</p>
-<h2 id="2641371265b0803ea123f22c3506e64e">참고 문서</h2>
+<h4 id="2641371265b0803ea123f22c3506e64e">참고</h4>
 
 <ul>
 <li id="2641371265b080eda492f566dc816378"><a href="https://aws.amazon.com/ko/blogs/compute/authenticating-amazon-ecr-repositories-for-docker-cli-with-credential-helper/*">https://aws.amazon.com/ko/blogs/compute/authenticating-amazon-ecr-repositories-for-docker-cli-with-credential-helper/*</a></li>

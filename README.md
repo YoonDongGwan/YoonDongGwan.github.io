@@ -23,4 +23,4 @@ npm run dev
 
 GitHub 저장소의 **Settings → Pages → Build and deployment → Source**에서 **GitHub Actions**를 선택합니다. `main` 브랜치로 푸시하면 `.github/workflows/pages.yml`이 사이트를 빌드하고 배포합니다. **Actions → Publish GitHub Pages → Run workflow**에서도 시작할 수 있습니다. 프로젝트 사이트의 저장소 하위 경로와 사용자 사이트의 루트 경로를 모두 지원합니다.
 
-포스팅 표지와 본문 첨부 이미지는 원래 색상을 유지합니다. 기존 2022년 글 3편은 소개의 ‘이전 블로그 글’과 원래 주소에서 열 수 있습니다.
+포스팅 표지와 본문 첨부 이미지는 원래 색상을 유지합니다.

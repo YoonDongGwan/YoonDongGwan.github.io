@@ -1,18 +1,18 @@
 <p class="article-lede">Rocky Linux 9에서 kubeadm으로 구성한 클러스터를 Kubernetes 1.27에서 1.31까지 올린 기록이다. etcd 백업부터 컨트롤 플레인과 워커 노드의 업그레이드, 각 단계의 버전 확인까지 실행 순서대로 정리했다.</p>
-<h2 id="2641371265b080baa853f5c25a3f647f">업그레이드 순서와 주의 사항</h2>
-<h3>주의 사항</h3>
+<h4 id="2641371265b080baa853f5c25a3f647f">주의 사항</h4>
+
 
 <ul>
 <li id="2641371265b080f5bde7fb312be59bce">Rocky Linux 9버전으로 진행하였으므로, 공식 문서에서 <code>CentOS, RHEL or Fedora</code> 탭에 적힌 명령어를 사용하였다.</li>
 <li id="2641371265b080fb9ee6ffbfad2a17b1">컨트롤 플레인은 마이너 버전을 건너뛰어 업그레이드할 수 없다. 즉, 1.27 → 1.28 → 1.29 → ... 이런 식으로 단계적으로 업그레이드 해야 한다.</li>
 <li id="2641371265b08064b2d0db5c3e3d11e9">워커 노드의 업그레이드 시 <code>kubectl drain</code>으로 파드를 노드에서 제거하고 다른 노드에 옮긴 후 진행해야 한다.</li>
 </ul>
-<h3 id="2641371265b080a4b0dbdbe7f429f433">공식 문서</h3>
+<h4 id="2641371265b080a4b0dbdbe7f429f433">공식 문서</h4>
 
 <ul>
 <li id="2641371265b0808693b2d899c09758da"><a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/">https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/</a></li>
 </ul>
-<h2 id="2641371265b080c79ccdf4f7f9c26a3c">etcd 스냅샷 백업</h2>
+<h4 id="2641371265b080c79ccdf4f7f9c26a3c">0. etcd 백업</h4>
 
 <p id="2641371265b0808390ebe02a317cea5f">쿠버네티스는 모든 작업을 API 서버를 통해 수행하고, 수행된 결과는 etcd 서버에 저장된다.</p>
 <p id="2641371265b08059a6c9d79c59d3f701">즉, etcd에는 쿠버네티스 클러스터의 모든 상태가 저장되어 있기 때문에 만약 컨트롤 플레인이 모두 망가져버리면 etcd 백업본을 통해 복구할 수 있다.</p>
@@ -22,8 +22,8 @@
 --key-file=/etc/kubernetes/server.key
 </code></pre>
 <blockquote id="2641371265b0808093b9eb1896c0d455"><code>--cacert</code>에는 etcd 서버 인증서를 검증할 CA 인증서를 지정한다. <code>--cert</code>와 <code>--key</code>는 서버가 클라이언트를 인증하는 데 사용하는 인증서와 개인 키다. 개인 키는 클라이언트를 인증하는 서명에 사용되며 로컬에 보관한다. 위 명령은 당시 기록이므로 실습할 때는 설치한 <code>etcdctl</code>의 옵션과 인증서 경로를 확인한다. <a href="https://etcd.io/docs/v3.6/op-guide/security/">etcd TLS 문서</a></blockquote>
-<h2 id="2641371265b080d78fadff2a8d579d68">컨트롤 플레인 업그레이드</h2>
-<h3>1. kubeadm Repo 업데이트</h3>
+<h4 id="2641371265b080d78fadff2a8d579d68">1. kubeadm Repo 업데이트</h4>
+
 
 <pre id="2641371265b08086b69fdf74609593aa"><code data-language="Plain Text">cat &lt;&lt;EOF | sudo tee /etc/yum.repos.d/kubernetes.repo
 [kubernetes]
@@ -123,10 +123,10 @@ kubeadm.s390x                                                                   
 kubeadm.src                                                                                                                          1.28.15-150500.1.1                                                                                                                      kubernetes
 kubeadm.x86_64                                                                                                                       1.28.15-150500.1.1                                                                                                                      kubernetes
 </code></pre>
-<h3 id="2641371265b080b588abe686c108fdb5">2. kubeadm 패키지 업데이트</h3>
+<h4 id="2641371265b080b588abe686c108fdb5">2. Install kubeadm</h4>
 
 <pre id="2641371265b080ca82edcef511666463"><code data-language="Plain Text">yum install -y kubeadm-1.28.15 --disableexcludes=kubernetes</code></pre>
-<h3 id="2641371265b080bab693c412c1b40190">3. 업그레이드 계획 확인 및 실행</h3>
+<h4 id="2641371265b080bab693c412c1b40190">3. Kubeadm Upgrade</h4>
 
 <p id="2641371265b08044920bff02c696259b">먼저 <code>kubeadm upgrade plan</code> 으로 업그레이드 계획을 확인한 뒤,</p>
 <pre id="2641371265b080a1b641d258f5cdc586"><code data-language="Plain Text">$ kubeadm upgrade plan
@@ -261,20 +261,20 @@ W1223 13:16:22.963095 4164968 checks.go:835] detected that the sandbox image &qu
 [upgrade/kubelet] Now that your control plane is upgraded, please proceed with upgrading your kubelets if you haven&#x27;t already done so.
 </code></pre>
 <p id="2641371265b0806b87cbf35b0f80c1c0">로그에 출력되듯이, 컨트롤 플레인의 업그레이드 과정에는 Static Pod(kube-apiserver, etcd, kube-controller-manager, kube-scheduler) Yaml을 수정하는 과정이 있기 때문에 마이너 버전을 건너뛰어 업그레이드가 불가능한 것이다.</p>
-<h3 id="2641371265b0809ea7e9d5d2964f62bc">4. kubelet과 kubectl 업데이트</h3>
+<h4 id="2641371265b0809ea7e9d5d2964f62bc">4. Kubelet, Kubectl Upgrade</h4>
 
 <p id="2641371265b080c0b60fc2a9111771e3"><code>kubectl, kubelet</code>은 수동으로 업그레이드 해주어야 한다.</p>
 <pre id="2641371265b0803cb169d51c240a6097"><code data-language="Plain Text">yum install -y kubelet kubectl --disableexcludes=kubernetes
 systemctl restart kubelet</code></pre>
-<h3 id="2641371265b0803f9ab0c9fa522b9e3b">5. 버전 확인</h3>
+<h4 id="2641371265b0803f9ab0c9fa522b9e3b">5. 버전 확인</h4>
 
 <pre id="2641371265b080cd9690ed6b2ea441dd"><code data-language="Plain Text">$ kubectl get no
 NAME           STATUS   ROLES           AGE    VERSION
 kube-master    Ready    control-plane   553d   v1.28.15
 kube-worker1   Ready    &lt;none&gt;          552d   v1.27.3
 kube-worker2   Ready    &lt;none&gt;          2d3h   v1.27.3</code></pre>
-<h2 id="2641371265b080b7bbdee6cda38e75f6">워커 노드 업그레이드</h2>
-<h3>6. 워커 노드</h3>
+<h4 id="2641371265b080b7bbdee6cda38e75f6">6. 워커 노드</h4>
+
 
 <p id="2641371265b080879fe2f8c327f4c4d0">워커 노드 업데이트도 <code>1, 2</code> 까지 동일하고 <code>3</code>에서 <code>kubeadm upgrade apply</code> 가 아닌 <code>kubeadm upgrade node</code> 를 입력한다.</p>
 <pre id="2641371265b080558d06f5d60eb31251"><code data-language="Plain Text">$ kubeadm upgrade node
@@ -292,14 +292,14 @@ kube-worker2   Ready    &lt;none&gt;          2d3h   v1.27.3</code></pre>
 <p id="2641371265b080d8b535f03a463363ba">그리고 <code>4</code>를 진행하면 된다.</p>
 <pre id="2641371265b080b1ad5ec713a7b910d9"><code data-language="Plain Text">yum install -y kubelet kubectl --disableexcludes=kubernetes
 systemctl restart kubelet</code></pre>
-<h3 id="2641371265b080d18470de368b7ba320">7. 버전 확인</h3>
+<h4 id="2641371265b080d18470de368b7ba320">7. 버전 확인</h4>
 
 <pre id="2641371265b080f28ecbdc7623275d50"><code data-language="Plain Text">$ kubectl get no
 NAME           STATUS   ROLES           AGE    VERSION
 kube-master    Ready    control-plane   553d   v1.28.15
 kube-worker1   Ready    &lt;none&gt;          552d   v1.28.15
 kube-worker2   Ready    &lt;none&gt;          2d3h   v1.28.15</code></pre>
-<h2 id="2641371265b0803e9827f7a519909f79">목표 버전까지 반복하기</h2>
+<h4 id="2641371265b0803e9827f7a519909f79">8. 1 ~ 7 반복</h4>
 
 <p id="2641371265b08009a27acecdc1a7ed82">컨트롤 플레인은 1 ~ 4 과정을 반복해 v1.31 까지 업그레이드해주면 된다.</p>
 <p id="2641371265b080729dd1f05f23a7ce28">워커 노드는 컨트롤 플레인의 업그레이드 이후 진행한다. 단계별로 노드가 Ready인지 확인하고, 다음 마이너 버전으로 넘어가기 전에 컴포넌트의 버전 차이가 지원 범위 안에 있는지 확인한다.</p>
@@ -308,7 +308,7 @@ NAME           STATUS   ROLES           AGE    VERSION
 kube-master    Ready    control-plane   553d   v1.31.4
 kube-worker1   Ready    &lt;none&gt;          552d   v1.31.4
 kube-worker2   Ready    &lt;none&gt;          2d3h   v1.31.4</code></pre>
-<h2 id="2641371265b080fe8266f27722eb07bb">참고 문서</h2>
+<h4 id="2641371265b080fe8266f27722eb07bb">참고</h4>
 
 <ul>
 <li id="2641371265b08088a167d70f6b4090e3"><a href="https://kodekloud.com/community/t/etcd-backup-what-is-the-use-of-ca-crt-and-server-key/219076">https://kodekloud.com/community/t/etcd-backup-what-is-the-use-of-ca-crt-and-server-key/219076</a></li>

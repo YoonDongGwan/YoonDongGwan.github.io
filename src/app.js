@@ -30,11 +30,10 @@ if (archive) {
   const buttons = [...archive.querySelectorAll('[data-filter]')];
   const entries = [...list.querySelectorAll('.card')];
   const sort = archive.querySelector('select');
-  // The home page already presents the featured article above the full collection.
   function filter() {
     const category = buttons.find(button => button.getAttribute('aria-pressed') === 'true').dataset.filter;
     for (const entry of entries) {
-      entry.hidden = category === '전체' ? entry.dataset.featured === 'true' : category !== entry.dataset.category;
+      entry.hidden = category !== '전체' && category !== entry.dataset.category;
     }
     entries.sort((a,b) => (sort.value==='new' ? -1 : 1) * a.dataset.date.localeCompare(b.dataset.date));
     list.append(...entries);

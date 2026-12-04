@@ -70,7 +70,6 @@ h2, h3, p { overflow-wrap: break-word; }
 .card h3 { margin: 6px 0; letter-spacing: -.04em; line-height: 1.38; font-size: clamp(1.2rem, 1.54vw, 1.46rem); font-weight: 730; word-break: keep-all; }
 .card p { margin: 0 0 11px; font-size: .97rem; line-height: 1.6; color: var(--muted); letter-spacing: -.025em; word-break: keep-all; }
 .card time { color: #7a7a7a; font-size: .82rem; }
-.old-links { margin-top: 40px; }
 footer { border-top: 1px solid #eaeaea; }
 .foot { display: flex; align-items: center; min-height: 88px; gap: 20px; font-size: .88rem; color: #707070; }
 .foot .brand { font-size: 1rem; color: #474747; gap: 8px; }

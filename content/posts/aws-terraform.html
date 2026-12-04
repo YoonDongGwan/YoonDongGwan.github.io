@@ -1,5 +1,5 @@
 <p class="article-lede">Terraform으로 AWS 운영 환경을 구성했던 작업을 세 단계로 정리했다. 먼저 VPC와 서브넷을 만들고, EC2·EKS·RDS를 연결한 뒤, Spring Boot API와 Vue 프런트엔드를 배포해 하나의 웹 서비스로 완성한다.</p>
-<h2 id="2641371265b080718677e4294d71f4f3">1부. VPC와 서브넷 구성</h2>
+<h2 id="2641371265b080718677e4294d71f4f3">Part 1.</h2>
 
 <h3 id="2641371265b080ae9dd8ef09d1fe1c61">시작하며</h3>
 
@@ -411,7 +411,7 @@ module &quot;private_subnet&quot; {
 (단지, 남들이 자주 사용하는 구조가 나에게도 맞는 구조가 될 가능성이 높다는 점...)</p>
 <p id="2641371265b080048fddfc62efe1f1f7">다음 글에서는 배스천 호스트로 사용할 EC2 인스턴스까지 생성하고 EKS 클러스터를 만들어 파드까지 배포해볼 것이다.</p>
 
-<h2 id="2641371265b080ca9927fb0413ba8eed">2부. EC2·EKS·RDS 연결</h2>
+<h2 id="2641371265b080ca9927fb0413ba8eed">Part 2.</h2>
 
 <h3 id="2641371265b080748865fd348d619949">시작하며</h3>
 
@@ -833,7 +833,7 @@ module &quot;rds_cluster&quot; {
 <p id="2641371265b080578ec4cfd781fd2a28">이번 글에서는 EC2, EKS, RDS를 모듈화하였고 배스천 호스트와 EKS 클러스터, RDS 클러스터를 생성해보았다.</p>
 <p id="2641371265b0805590d3f8aee9394b9b">다음 글에서는 EKS에 ArgoCD를 배포하고 RDS 클러스터와 통신하는 Application 서버를 배포해볼 것이고, CloudFront와 S3를 이용해 SPA 웹 프로젝트를 호스팅하는 것까지 작성해볼 것이다.</p>
 
-<h2 id="2641371265b080c98380cfa00361032d">3부. API와 프런트엔드 배포</h2>
+<h2 id="2641371265b080c98380cfa00361032d">Part 3.</h2>
 
 <h3 id="2641371265b0801aaa4be5721b49a33e">시작하며</h3>
 

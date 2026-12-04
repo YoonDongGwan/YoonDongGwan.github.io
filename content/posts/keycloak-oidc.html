@@ -1,6 +1,6 @@
 <p class="article-lede">개발·스테이징·운영 환경마다 Argo CD, Grafana, Airflow 계정을 관리하면서 로그인과 권한 설정이 점점 복잡해졌다. Keycloak에서 로그인을 통합하고, 그룹 정보가 각 서비스의 권한으로 이어지는 과정을 실습과 함께 정리한다.</p>
-<h2 id="2631371265b080cfa540e3e23ba8f3aa">환경마다 계정을 관리하면서 생긴 문제</h2>
-<h3>배경 상황</h3>
+<h3 id="2631371265b080cfa540e3e23ba8f3aa">배경 상황</h3>
+
 
 <ul>
 <li id="2a11371265b080db9a8cc74ac3990777">도구를 추가할 때마다 새 계정이 필요했고, 환경이 늘어나면서 같은 도구의 로그인 정보도 여러 벌 관리해야 했다.<ul>
@@ -15,8 +15,8 @@
 <ul>
 <li id="2a11371265b08068b4efc947717cc520">Keycloak 도입으로 OIDC 기반의 SSO 구현</li>
 </ul>
-<h2 id="2631371265b080cfaa69ff1efbba092a">SSO와 OIDC의 역할</h2>
-<h3>SSO(Single Sign On) 란?</h3>
+<h3 id="2631371265b080cfaa69ff1efbba092a">SSO(Single Sign On) 란?</h3>
+
 
 <ul>
 <li id="2631371265b080548f62f67de72b361e">SSO란 사용자가 한번의 로그인으로 여러 서비스에 접근할 수 있는 인증 체계</li>
@@ -72,8 +72,8 @@
 </ul></li>
 <li id="2a11371265b0809aac28f02e17ba4fbd">OIDC에서는 위 다이어그램에서 Access Token과 함께 사용자 신원 정보가 담긴 ID Token을 함께 발급함.</li>
 </ul>
-<h2 id="2631371265b080af9ec9f8f64aa202cc">Keycloak의 주요 개념</h2>
-<h3>Keycloak 이란?</h3>
+<h3 id="2631371265b080af9ec9f8f64aa202cc">Keycloak 이란?</h3>
+
 
 <ul>
 <li id="2631371265b08084ae1df9e5a56c1287">Keycloak은 CNCF에서 관리하는 오픈소스 IAM(Identity and Access Management) 솔루션</li>
@@ -82,19 +82,19 @@
 <li id="2631371265b0801ba0c3cf049b5e7408">GitHub, Facebook, Google 등 소셜 로그인 지원</li>
 <li id="2631371265b0806984a5c61c85c366e8">Keycloak DB 외 LDAP, Active Directory 등 외부 ID 저장소와 통합 가능</li>
 </ul>
-<h3 id="2631371265b080f3bcc5f4cb61ed3a8f">Realm</h3>
+<h4 id="2631371265b080f3bcc5f4cb61ed3a8f">Realm</h4>
 
 <p id="2631371265b080d6bc7dfc82ebc015c0">애플리케이션, 사용자, 역할 등이 묶여 격리된 환경을 제공하는 논리적 단위</p>
-<h3 id="2631371265b080849a35dd2404e60c57">Client</h3>
+<h4 id="2631371265b080849a35dd2404e60c57">Client</h4>
 
 <p id="2631371265b0801c88d2f2caec339b9f">사용자를 대신하여 Keycloak으로 인증/인가를 요청하는 애플리케이션</p>
-<h3 id="2631371265b08099ad66c01d26c96c8f">Client Scopes</h3>
+<h4 id="2631371265b08099ad66c01d26c96c8f">Client Scopes</h4>
 
 <p id="2631371265b080a8b32dff53a90703e0">인증/인가에 필요한 정보를 토큰의 각 항목(클레임)에 매핑시키는 규칙들의 그룹</p>
 
-<h2 id="2631371265b0804e9a1ec45cb05c2448">세 서비스에 SSO 연결하기</h2>
+<h3 id="2631371265b0804e9a1ec45cb05c2448">Keycloak으로 SSO 구현하기(with ArgoCD, Grafana, Airflow)</h3>
 
-<h3 id="2631371265b0801ab915c56749e44201">1. Keycloak 설치</h3>
+<h4 id="2631371265b0801ab915c56749e44201">1. Keycloak 설치</h4>
 
 <p id="2631371265b0805ebbc6de39c9dc0223"><a href="https://www.keycloak.org/guides">Guides</a></p>
 <ul>
@@ -104,7 +104,7 @@
 <li id="2631371265b0800798a3d5325da5c7a7">설치 이후에는 권장 사항에 따라 새로운 관리자 계정을 만들고 admin 계정을 폐기</li>
 </ul>
 
-<h3 id="2631371265b080a29ddfd379774df6ef">2. Realm 생성</h3>
+<h4 id="2631371265b080a29ddfd379774df6ef">2. Realm 생성</h4>
 
 <figure id="2631371265b08078b27bfe864b8c526c"><img src="../../media/keycloak-oidc-26313712-65b0-8078-b27b-fe864b8c526c.png" alt="" loading="lazy"></figure>
 <figure id="2631371265b08030a0cef7a2040e80bf"><img src="../../media/keycloak-oidc-26313712-65b0-8030-a0ce-f7a2040e80bf.png" alt="" loading="lazy"></figure>
@@ -113,7 +113,7 @@
 <li id="2631371265b08081a511cd158f835160">Relam Name : development</li>
 </ul>
 
-<h3 id="2631371265b0805d9ac0fe9bcd913ba6">3. ArgoCD, Grafana, Airflow Client 생성</h3>
+<h4 id="2631371265b0805d9ac0fe9bcd913ba6">3. ArgoCD, Grafana, Airflow Client 생성</h4>
 
 <ul>
 <li id="2631371265b08025acbefaee1ee3d918">Keycloak을 통해 인증/인가 과정을 수행하려는 애플리케이션을 <code>Client</code>로 등록해줘야 한다.</li>
@@ -157,7 +157,7 @@
 </ul></li>
 </ul>
 
-<h3 id="2631371265b080b28aabfb904e67e8f3">4. Admins Group 생성</h3>
+<h4 id="2631371265b080b28aabfb904e67e8f3">4. Admins Group 생성</h4>
 
 <ul>
 <li id="2631371265b0801bb523d72dd2380e53">ArgoCD, Grafana, Airflow 공식 문서에서 권한을 할당하기 위한 매핑에 필요한 토큰 클레임이 각기 다르게 정의되어있기 때문에, 여기서는 <code>Admins</code> 라는 <code>Group</code>에 속해있는 사용자에게 각 서비스의 관리자 권한을 부여하도록 한다.</li>
@@ -168,7 +168,7 @@
 <li id="2631371265b08026aaf1cbdb63ff2c29"><strong>Name</strong> : Admins</li>
 </ul>
 
-<h3 id="2631371265b0800f8563fc7fad127665">5. Client Scopes 생성</h3>
+<h4 id="2631371265b0800f8563fc7fad127665">5. Client Scopes 생성</h4>
 
 <figure id="2631371265b080a0a67fc93c49660dac"><img src="../../media/keycloak-oidc-26313712-65b0-80a0-a67f-c93c49660dac.png" alt="" loading="lazy"></figure>
 <ul>
@@ -179,7 +179,7 @@
 </ul></li>
 </ul>
 
-<h3 id="2631371265b0802a9af1ecfc23edfc7e">6. Mapper 설정</h3>
+<h4 id="2631371265b0802a9af1ecfc23edfc7e">6. Mapper 설정</h4>
 
 <figure id="2631371265b080c2b0a3ea1dfd72c0a9"><img src="../../media/keycloak-oidc-26313712-65b0-80c2-b0a3-ea1dfd72c0a9.png" alt="" loading="lazy"></figure>
 <figure id="2631371265b080b7aa80f79771e6d35e"><img src="../../media/keycloak-oidc-26313712-65b0-80b7-aa80-f79771e6d35e.png" alt="" loading="lazy"></figure>
@@ -200,7 +200,7 @@
 <li id="2631371265b0804e8bd6f410b7ea7038">Token Claim Name은 사용자의 그룹이 실제로 토큰에 담길 클레임명을 정하는 것이다.</li>
 </ul>
 
-<h3 id="2631371265b080e59e19f50ad9c186b4">7. ArgoCD Secret, ConfigMap 수정</h3>
+<h4 id="2631371265b080e59e19f50ad9c186b4">7. ArgoCD Secret, ConfigMap 수정</h4>
 
 <ul>
 <li id="2631371265b080858781f3f8c3f5efbf"><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/keycloak/">Keycloak - Argo CD - Declarative GitOps CD for Kubernetes</a></li>
@@ -269,7 +269,7 @@ data:
 [dgyoon@kube-master ~]# kubectl rollout restart deployment argocd-server -n argocd</code></pre></li>
 </ul>
 
-<h3 id="2631371265b080658939c24dbe6ddd30">8. Grafana grafana.ini 수정</h3>
+<h4 id="2631371265b080658939c24dbe6ddd30">8. Grafana grafana.ini 수정</h4>
 
 <ul>
 <li id="2631371265b080278f2cd445497376cd"><a href="https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-authentication/keycloak/">Configure Keycloak OAuth2 authentication | Grafana documentation</a></li>
@@ -292,7 +292,7 @@ data:
     api_url: https://&lt;KEYCLOAK_WEB_URL&gt;/realms/&lt;REALM_NAME&gt;/protocol/openid-connect/userinfo
     role_attribute_path: contains(groups[*], &#x27;Admins&#x27;) &amp;&amp; &#x27;Admin&#x27; || contains(groups[*], &#x27;editor&#x27;) &amp;&amp; &#x27;Editor&#x27; || &#x27;Viewer&#x27;</code></pre>
 
-<h3 id="2631371265b080ea9080df50e34d4506">9. Airflow 웹서버 설정 수정</h3>
+<h4 id="2631371265b080ea9080df50e34d4506">9. Keycloak webserverconfig 수정</h4>
 
 <ul>
 <li id="2631371265b08047ad29f84005fd1390"><a href="https://airflow.apache.org/docs/apache-airflow-providers-fab/stable/auth-manager/webserver-authentication.html#example-using-team-based-authorization-with-keycloak">FAB auth manager authentication — apache-airflow-providers-fab Documentation</a></li>
@@ -385,7 +385,7 @@ data:
         # Make sure to replace this with your own implementation of AirflowSecurityManager class
         SECURITY_MANAGER_CLASS = CustomSecurityManager</code></pre>
 
-<h3 id="2631371265b080e79cc2c035c3372acc">10. 세 서비스에서 SSO 확인</h3>
+<h4 id="2631371265b080e79cc2c035c3372acc">10. ArgoCD, Grafana, Airflow SSO 구현</h4>
 
 <ul>
 <li id="2631371265b080e29722e0c00388888c"><code>Sign in via Keycloak</code> 버튼을 통해 아이디/비밀번호를 입력해 로그인하면 다른 애플리케이션에서는 버튼 클릭만으로 로그인 가능</li>
@@ -393,7 +393,7 @@ data:
 <figure id="2631371265b080dbac70ce8722321d48"><img src="../../media/keycloak-oidc-26313712-65b0-80db-ac70-ce8722321d48.png" alt="" loading="lazy"></figure>
 <figure id="2631371265b08013a2aac6f2374166a4"><img src="../../media/keycloak-oidc-26313712-65b0-8013-a2aa-c6f2374166a4.png" alt="" loading="lazy"></figure>
 <figure id="2631371265b080d5b084f8b6cb71d544"><img src="../../media/keycloak-oidc-26313712-65b0-80d5-b084-f8b6cb71d544.png" alt="" loading="lazy"></figure>
-<h2 id="2631371265b080d39329c1bf17710514">Argo CD의 로그인과 권한 처리 흐름</h2>
+<h4 id="2631371265b080d39329c1bf17710514"><strong>인증/인가 Flow(ArgoCD)</strong></h4>
 
 <ol>
 <li id="2631371265b08096908cf4b64da0b25c">사용자가 <code>Login Via Keycloak</code> 버튼을 클릭하면, Keycloak Login 화면으로 리디렉션시키며, URL 상의 <code>redirect_uri</code> 에 클라이언트의 주소를 남김<ol>
@@ -417,7 +417,7 @@ data:
 
 </li>
 </ol>
-<h2 id="2631371265b080e3ad45edb171affa0a">참고 문서</h2>
+<h3 id="2631371265b080e3ad45edb171affa0a">참조</h3>
 
 <ul>
 <li id="2631371265b080bca2cfdb1ee751bb0d"><a href="https://www.keycloak.org/guides">Guides</a></li>

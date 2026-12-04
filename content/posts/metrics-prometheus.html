@@ -1,6 +1,6 @@
 <p class="article-lede">요청이 늘었는지, 오류 비율이 높아졌는지, 응답이 느려졌는지를 수치로 확인하려면 메트릭이 필요하다. Prometheus의 수집 방식을 살펴본 뒤 Kubernetes에 Nginx를 배포하고, 익스포터가 내보내는 지표를 Prometheus에서 확인해 본다.</p>
-<h2 id="2b41371265b08005ab68e8a4e07e2092">관측 가능성과 메트릭</h2>
-<h3>Observability란?</h3>
+<h3 id="2b41371265b08005ab68e8a4e07e2092">Observability란?</h3>
+
 
 <ul>
 <li id="2b41371265b08015a0b0c0c72bd1647f">관측 가능성(Observability)은 시스템이 내보내는 데이터를 바탕으로 내부 상태를 이해할 수 있는 정도를 뜻한다.</li>
@@ -21,8 +21,8 @@
 <li id="2b41371265b080729a3ac330d48e1c79">DB 커넥션 수</li>
 </ul></li>
 </ul>
-<h2 id="2b41371265b0802da23cdc8d5bc80bcb">Prometheus의 수집 흐름</h2>
-<h3>Prometheus란 무엇인가?</h3>
+<h3 id="2b41371265b0802da23cdc8d5bc80bcb">Prometheus란 무엇인가?</h3>
+
 
 <ul>
 <li id="2b41371265b0805d8659fdcd6a647bfc">Prometheus는 다양한 시스템의 성능 지표인 Metrics를 수집하고 저장하는 오픈소스 시계열 데이터베이스이다. </li>
@@ -32,19 +32,19 @@
 </ul>
 <h3 id="2b41371265b080699ffcdb47a86566d7">Prometheus의 특징</h3>
 
-<h3 id="2b41371265b0803e9b89d0ac70d33836"><strong>Pull 기반 수집 방식</strong></h3>
+<h4 id="2b41371265b0803e9b89d0ac70d33836"><strong>Pull 기반 수집 방식</strong></h4>
 
 <ul>
 <li id="2b41371265b08089b3f1c5f0e19c82c0">데이터베이스에 데이터를 저장한다라고 하면, API를 통해서 하든, 쿼리문을 직접 실행하든, 해당 데이터베이스에 직접적으로 저장(Push)하는 형식이 일반적이다.</li>
 <li id="2b41371265b080a88d94e00e46fa9007">그러나 Prometheus는 서버가 대상 시스템이 Metrics를 방출하고 있는 특정 엔드포인트를 통해 직접 가져오는(Pull) 방식이다.</li>
 <li id="2b41371265b080c6b7bde0b6f8419aa8">엔드포인트는 <code>/metrics</code> 가 일반적이며, 해당 엔드포인트를 방출하는 API가 없다면 익스포터(Exporter)를 통해 방출시킬 수도 있다.</li>
 </ul>
-<h3 id="2b41371265b0802e87e9ef6c7da8c6ca"><strong>PromQL</strong></h3>
+<h4 id="2b41371265b0802e87e9ef6c7da8c6ca"><strong>PromQL</strong></h4>
 
 <ul>
 <li id="2b41371265b08000acc9c47569a65d66">Prometheus에서 Metrics를 조회하거나, 통계내기 위해 사용하는 쿼리 언어를 PromQL이라고 하며, <code>rate</code>, <code>increase</code>, <code>irate</code> 처럼 시계열 변화량 계산을 위한 함수 제공하고, 시계열(Window) 범위를 지정해 정교한 분석이 가능하다.</li>
 </ul>
-<h3 id="2b41371265b080e5959fcbe9bd475ed7">Label 데이터</h3>
+<h4 id="2b41371265b080e5959fcbe9bd475ed7">Label 데이터</h4>
 
 <ul>
 <li id="2b41371265b080258629e5093e283773">Prometheus의 Metrics는 다음과 같은 구조를 가진다.</li>
@@ -63,19 +63,19 @@
 </ul></li>
 </ul>
 
-<h2 id="2b41371265b080d8b368ccaf54da88fb">Kubernetes에 Prometheus 설치하기</h2>
+<h3 id="2b41371265b080d8b368ccaf54da88fb">Prometheus 설치 방법</h3>
 
 <ul>
 <li id="2b41371265b080c399f3dce89a9856eb">Docker, Binary 등 여러 설치 방법이 있지만, 여기서는 Kubernetes 클러스터에 배포할 수 있게끔 Helm Chart를 통해 설치해보도록 하겠다.</li>
 <li id="2b41371265b080d78f4ad1fc385c1774"><a href="https://github.com/prometheus-community/helm-charts">https://github.com/prometheus-community/helm-charts</a></li>
 </ul>
-<h3 id="2b41371265b080c7b48fdb535e248759">1. Helm 저장소 추가</h3>
+<h4 id="2b41371265b080c7b48fdb535e248759">1. Helm Repo Add</h4>
 
 <pre id="2b41371265b08003adb6d62accbe6b35"><code data-language="JavaScript">helm repo add prometheus-community https://prometheus-community.github.io/helm-charts</code></pre>
-<h3 id="2b41371265b0809bb757c477a556f4a4">2. values.yaml 준비</h3>
+<h4 id="2b41371265b0809bb757c477a556f4a4">2. values.yaml </h4>
 
 <pre id="2b41371265b080d4aca7d6c73e14e036"><code data-language="Shell">helm show values prometheus-community/prometheus &gt; values.yaml</code></pre>
-<h3 id="2b41371265b08025b353dd5bb1251732">3. Helm으로 설치</h3>
+<h4 id="2b41371265b08025b353dd5bb1251732">3. Helm Install</h4>
 
 <pre id="2b41371265b08083804fe025e3183170"><code data-language="Shell">helm install prometheus prometheus-community/prometheus -f values.yaml</code></pre>
 <pre id="2b41371265b080b28399cf7c4bc00cf1"><code data-language="Shell">dong-gwan@yundong-gwan-ui-MacBookAir prometheus % k get po
@@ -85,7 +85,7 @@ prometheus-kube-state-metrics-674765cccc-5k9vp       1/1     Running   0        
 prometheus-prometheus-node-exporter-h8ngp            1/1     Running   0          106s
 prometheus-prometheus-pushgateway-6544b699d7-2qp5f   1/1     Running   0          106s
 prometheus-server-75bbccfbb8-75494                   2/2     Running   0          106s</code></pre>
-<h2 id="2b41371265b080b5bfe4e6cd875d3586">Nginx 지표 수집하고 확인하기</h2>
+<h3 id="2b41371265b080b5bfe4e6cd875d3586">Prometheus 사용 방법</h3>
 
 <ul>
 <li id="2b41371265b0806d9b0cc65ec5894d31">Prometheus는 Pull 방식으로 동작하기 때문에, Metrics를 스크랩하기 위해서는 Prometheus 설정 파일(<code>prometheus.yml</code>)에 수집 대상(Target) 을 등록해야 한다.</li>
@@ -93,7 +93,7 @@ prometheus-server-75bbccfbb8-75494                   2/2     Running   0        
 <li id="2b41371265b080a6b047f4b6c71bb10c">아래에서는 Nginx Pod를 하나 배포한 뒤, Prometheus가 해당 Pod의 Metrics 엔드포인트를 수집하도록 설정해보자.</li>
 <li id="2b41371265b080d497f5d5b62de3a45a">이 때, Nginx는 직접적인 Metrcis 엔드포인트를 제공하지 않기 때문에, 사이드카 컨테이너로 익스포터를 달아, Metrics를 수집해보도록 하자.</li>
 </ul>
-<h3 id="2b41371265b080b59f65d0a3e23afd04">1. Nginx, Nginx Exporter 배포</h3>
+<h4 id="2b41371265b080b59f65d0a3e23afd04">1. Nginx, Nginx Exporter 배포</h4>
 
 <p id="2b41371265b080fb8624f7a666c3c8ae"><strong>nginx.yaml</strong></p>
 <pre id="2b41371265b08004b9d8e42b72521993"><code data-language="YAML">apiVersion: apps/v1
@@ -145,7 +145,7 @@ prometheus-prometheus-node-exporter-h8ngp            1/1     Running   0        
 prometheus-prometheus-pushgateway-6544b699d7-2qp5f   1/1     Running   0          17m
 prometheus-server-75bbccfbb8-75494                   2/2     Running   0          17m
 </code></pre>
-<h3 id="2b41371265b080ed9979f585945935e4">2. Nginx Config 수정</h3>
+<h4 id="2b41371265b080ed9979f585945935e4">2. Nginx Config 수정</h4>
 
 <pre id="2b41371265b080d18a71e46409019cfb"><code data-language="YAML">...
     location /metrics { # NGINX의 현재 상태를 확인할 stub_status 경로를 지정합니다.
@@ -153,7 +153,7 @@ prometheus-server-75bbccfbb8-75494                   2/2     Running   0        
     }
 ...</code></pre>
 
-<h3 id="2b41371265b08061b7ccf14b4acbef81">3. Prometheus 스크랩 설정(prometheus.yml)</h3>
+<h4 id="2b41371265b08061b7ccf14b4acbef81">3. Prometheus 스크랩 설정(prometheus.yml)</h4>
 
 <ul>
 <li id="2b41371265b080c1a530e8829a8bc102">Helm Chart로 설치 시 Prometheus의 기본 설정은 <code>values.yaml</code>에서 아래와 같이 오버라이드할 수 있다.</li>
@@ -174,7 +174,7 @@ prometheus-server-75bbccfbb8-75494                   2/2     Running   0        
 
 <pre id="2b41371265b0800a9c49e41d9c92c0d5"><code data-language="YAML">helm upgrade prometheus prometheus-community/prometheus -f values.yaml</code></pre>
 
-<h3 id="2b41371265b08090a58fea372f63ec7d">4. 수집 결과 확인</h3>
+<h4 id="2b41371265b08090a58fea372f63ec7d">3. 스크랩 성공 확인</h4>
 
 <ul>
 <li id="2b41371265b080ec980ff0baf13d8b2a">Prometheus UI로 접속해 <strong>Status → Targets</strong> 메뉴에서 아래처럼 nginx 잡이 UP 상태로 표시되는지 확인해보자.</li>
@@ -185,7 +185,7 @@ prometheus-server-75bbccfbb8-75494                   2/2     Running   0        
 </ul>
 <figure id="2b41371265b080e59e99d8043e4e6ab8"><img src="../../media/metrics-prometheus-2b413712-65b0-80e5-9e99-d8043e4e6ab8.png" alt="" loading="lazy"></figure>
 
-<h2 id="2b41371265b080f0a68ad18ea3a08afd">정리</h2>
+<h3 id="2b41371265b080f0a68ad18ea3a08afd">마치며</h3>
 
 <ul>
 <li id="2b41371265b08098bc3cdaae0b0057a3">이제 스크랩된 Metrics를 PromQL 함수를 통해 집계하거나 조회할 수 있다.</li>

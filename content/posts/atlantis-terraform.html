@@ -1,5 +1,5 @@
 <p class="article-lede">Terraform 변경을 적용하기 전에 팀원이 Pull Request에서 변경 계획을 검토할 수 있다면 협업 과정이 한결 명확해진다. Atlantis를 Docker Compose로 실행하고, GitHub 웹훅으로 변경 계획을 확인한 뒤 승인된 변경을 적용하는 흐름을 살펴본다.</p>
-<h2 id="2641371265b080659ceff29938dc347f">Atlantis가 하는 일</h2>
+<h3 id="2641371265b080659ceff29938dc347f">Atlantis</h3>
 
 <p id="2641371265b080848b3fd92fa4b6707f">Atlantis는 Terraform의 실행 결과를 Pull Request에 댓글로 남긴다. 리뷰어는 코드와 함께 인프라 변경 계획을 확인할 수 있다.</p>
 <h3 id="2641371265b08046a00ceb9c9836ab89">공식 문서</h3>
@@ -7,7 +7,7 @@
 <ul>
 <li id="2641371265b0807bbba4f3d675a38fcb"><a href="https://www.runatlantis.io/">https://www.runatlantis.io/</a></li>
 </ul>
-<h2 id="2641371265b0809ca09ee211ed417ba9">설치 전 준비 사항</h2>
+<h3 id="2641371265b0809ca09ee211ed417ba9">0. 필수 요구 사항</h3>
 
 <ul>
 <li id="2641371265b080ad8c6ff0ff88d863bf">Atlantis 서버를 호스팅할 머신</li>
@@ -16,8 +16,8 @@
 <li id="2641371265b08049b9b1fcf4fe7b128c">Comment를 생성할 Git 계정의 액세스 토큰</li>
 <li id="2641371265b0807da44ddd838c28718d">Webhook Secret</li>
 </ul>
-<h2 id="2641371265b0806c945aca490d673140">서버와 GitHub 웹훅 연결하기</h2>
-<h3>1. 설치</h3>
+<h3 id="2641371265b0806c945aca490d673140">1. 설치</h3>
+
 
 <ul>
 <li id="2641371265b080e59818c1c43ad98cdf"><a href="https://www.runatlantis.io/docs/deployment.html">https://www.runatlantis.io/docs/deployment.html</a></li>
@@ -35,7 +35,7 @@
 <li id="2641371265b080b7841df27f671df919"><code>docker compose up -d</code> 로 컨테이너를 실행하고, <code>http://호스팅한 머신의 IP:4141</code> 로 접속해서 아래와 같은 웹이 보이면 성공이다.</li>
 </ul>
 <figure id="2641371265b080e183b4d0145a9c835b"><img src="../../media/atlantis-terraform-26413712-65b0-80e1-83b4-d0145a9c835b.png" alt="" loading="lazy"></figure>
-<h3 id="2641371265b0805cb8a4d10a7abac9c4">GitHub 웹훅 등록</h3>
+<h3 id="2641371265b0805cb8a4d10a7abac9c4">2. Github Webhook</h3>
 
 <ul>
 <li id="2641371265b080cbb362ffd23131fe58">사용 중인 Git 저장소가 Github이므로 Github Webhook을 설정해준다.<ul>
@@ -50,7 +50,7 @@
 <li id="2641371265b080ba93b0c534c76f0b16">Pushes<figure id="2641371265b08081bc29f67704abe239"><img src="../../media/atlantis-terraform-26413712-65b0-8081-bc29-f67704abe239.png" alt="" loading="lazy"></figure></li>
 </ul></li>
 </ul>
-<h2 id="2641371265b080fda831eb6d7cc91c43">Pull Request에서 계획 검토하기</h2>
+<h3 id="2641371265b080fda831eb6d7cc91c43">3. Pull Request</h3>
 
 <ul>
 <li id="2641371265b080bdab00e8cb71d869a7">브랜치명은 상관없지만 여기서는 새로운 브랜치 <code>atlantis</code>를 만들고 Terraform 코드에 원하는대로 수정을 줘 Git 저장소에 Push한다.</li>
@@ -183,7 +183,7 @@ Plan: 8 to add, 0 to change, 2 to destroy.
 <li id="2641371265b0801c80fbdd2815d30dbc">그리고 다시 Atlantis 웹으로 가보면 어떤 Job이 계획 중인지 확인할 수 있고 동시성 이슈를 고려해 Lock이 자동으로 걸려있는 것을 볼 수 있다.</li>
 </ul>
 <figure id="2641371265b080fba773c5c93e80ccb3"><img src="../../media/atlantis-terraform-26413712-65b0-80fb-a773-c5c93e80ccb3.png" alt="" loading="lazy"></figure>
-<h2 id="2641371265b080e08413c94f171e7519">계획 적용과 잠금 관리</h2>
+<h3 id="2641371265b080e08413c94f171e7519">4. atlantis apply</h3>
 
 <ul>
 <li id="2641371265b080c0a592d1d5dcaf8d27"><code>Show Output</code> 으로 인프라 변경 사항을 파악했다면 이슈 코멘트에 <code>atlantis [COMMAND]</code> 를 추가해 계획을 실행, 취소할 수 있다.</li>
@@ -191,7 +191,7 @@ Plan: 8 to add, 0 to change, 2 to destroy.
 <li id="2641371265b0802b919fe7bc1f23fa96"><code>atlantis plan</code> 은 변경 계획을 다시 출력해준다.</li>
 </ul>
 <figure id="2641371265b0807ab8bad245fdecf9df"><img src="../../media/atlantis-terraform-26413712-65b0-807a-b8ba-d245fdecf9df.png" alt="" loading="lazy"></figure>
-<h2 id="2641371265b0800cb05ef3fbec3fd10c">Infracost로 비용 변화 확인하기</h2>
+<h3 id="2641371265b0800cb05ef3fbec3fd10c"># Bonus. Infracost</h3>
 
 <ul>
 <li id="2641371265b08019bb23eb5f031bd42b"><code>Infracost</code>라는 솔루션을 사용하면 인프라 변경 사항을 적용하였을 때, 예상 증가/감소 비용을 계산할 수 있다.<ul>
