@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, writeFile, mkdtemp, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,6 +7,9 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const source = path.join(root, 'src');
 const content = path.join(root, 'content');
 const output = await mkdtemp(path.join(root, '.build-'));
+const script = await readFile(path.join(source, 'app.js'));
+const scriptVersion = createHash('sha256').update(script).digest('hex').slice(0, 12);
+const scriptFile = 'app.' + scriptVersion + '.js';
 const posts = JSON.parse(await readFile(path.join(content, 'catalog.json'), 'utf8'))
   .sort((a, b) => b.date.localeCompare(a.date));
 const siteName = '윤동관의 놀이터';
@@ -41,7 +45,7 @@ function header(base, page) {
 }
 function layout(base, page, title, description, body) {
   const results = posts.map(post => '<a class="result" data-search="' + escape([post.title,post.description,post.category,...post.tags].join(' ').toLowerCase()) + '" href="' + postURL(post,base) + '">' + taxonomy(post) + '<strong>' + escape(post.title) + '</strong></a>').join('');
-  return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escape(title) + '</title><meta name="description" content="' + escape(description) + '"><link rel="alternate" type="application/atom+xml" href="' + base + 'feed.xml" title="윤동관의 놀이터"><meta name="theme-color" content="#ffffff"><link rel="icon" href="' + base + 'favicon.svg"><link rel="stylesheet" href="' + base + 'style.css"><script defer src="' + base + 'app.js"></script></head><body>' + header(base,page) +
+  return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escape(title) + '</title><meta name="description" content="' + escape(description) + '"><link rel="alternate" type="application/atom+xml" href="' + base + 'feed.xml" title="윤동관의 놀이터"><meta name="theme-color" content="#ffffff"><link rel="icon" href="' + base + 'favicon.svg"><link rel="stylesheet" href="' + base + 'style.css"><script defer src="' + base + scriptFile + '"></script></head><body>' + header(base,page) +
     '<main id="main" class="wrap">' + body + '</main><footer><div class="wrap foot"><a class="brand" href="' + base + 'index.html">' + brand + '</a><span>© 윤동관</span></div></footer><dialog aria-labelledby="search-title"><div class="dialog-top"><h2 id="search-title">포스팅 검색</h2><button class="icon-button" aria-label="검색 닫기">' + icon('close') + '</button></div><label class="search-field">' + icon('search') + '<input type="search" aria-label="검색어" placeholder="제목, 기술 또는 태그로 검색" autocomplete="off"></label><p class="results-count" aria-live="polite"></p><div class="results">' + results + '</div></dialog></body></html>';
 }
 function withContents(body) {
@@ -77,6 +81,7 @@ const seriesPage = '<section class="subpage"><p class="eyebrow">SERIES</p><h1>�
 const aboutPage = '<section class="subpage about"><p class="eyebrow">ABOUT</p><h1>윤동관의 놀이터</h1><div class="profile"><div class="profile-icon">' + mark + '</div><div><h2>윤동관</h2><span>DevOps 엔지니어</span></div></div><p>DevOps, Cloud Native, Micro Service Architecture 등 현대적인 기술에 관심을 갖고 탐구하고 있습니다.</p><p>이 블로그에서는 제가 경험했던 상황이나, 진행했던 프로젝트를 기반으로 저와 같은 고민을 하고 계신 다른 분들을 위해 배운 점을 공유하고자 합니다.</p></section>';
 
 await cp(source,output,{recursive:true});
+await save(scriptFile, script);
 await save('index.html',layout('','home',siteName,'DevOps 엔지니어 윤동관의 기술 블로그',home()));
 await save('series/index.html',layout('../','series','시리즈 · '+siteName,'기술 주제별로 모아 읽는 시리즈',seriesPage));
 await save('about/index.html',layout('../','about','소개 · '+siteName,'DevOps 엔지니어 윤동관을 소개합니다.',aboutPage));
