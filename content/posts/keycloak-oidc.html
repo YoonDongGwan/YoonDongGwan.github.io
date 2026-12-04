@@ -1,0 +1,423 @@
+<h3 id="2631371265b080cfa540e3e23ba8f3aa">배경 상황</h3>
+
+<ul>
+<li id="2a11371265b080db9a8cc74ac3990777">서비스를 확장 개발하면서 도입되는 OSS가 다양해지면서 아이디/비밀번호 기반의 인증 정보 관리에 다소 어려움을 겪고 있음.<ul>
+<li id="2a11371265b08067b7edd2f3323f7de5">ArgoCD * 3, Grafana * 3, Airflow * 3, ...</li>
+<li id="2a11371265b0806eb8c2cc50bc149448">Dev/Stage/Live 총 3개의 환경이다보니 관리해야 되는 계정 정보가 3배로 증가</li>
+<li id="2a11371265b080e3b125ca6e5db14a97">추후 ES, Kibana 등 더 도입해야 할 OSS도 남아있는 상황</li>
+<li id="2a11371265b080de8f54e8b5b445971b">모든 환경의 아이디/비밀번호를 통일하거나, 공유 계정을 통해 접속하는 것은 장기적으로 지양해야 할 부분이라고 생각됨.</li>
+</ul></li>
+</ul>
+<h3 id="2a11371265b080188c42f1b1b27b3941">해결 방안</h3>
+
+<ul>
+<li id="2a11371265b08068b4efc947717cc520">Keycloak 도입으로 OIDC 기반의 SSO 구현</li>
+</ul>
+<h3 id="2631371265b080cfaa69ff1efbba092a">SSO(Single Sign On) 란?</h3>
+
+<ul>
+<li id="2631371265b080548f62f67de72b361e">SSO란 사용자가 한번의 로그인으로 여러 서비스에 접근할 수 있는 인증 체계</li>
+</ul>
+
+<h3 id="2631371265b080639358c75799e88413">Authentication(인증), Authorization(인가)</h3>
+
+<ul>
+<li id="2631371265b080ac967dfd82d2b57be2">Authentication(인증)<ul>
+<li id="2631371265b0805b8336d1811cef3e9f">신원을 증명하는 행위</li>
+</ul></li>
+<li id="2631371265b08049b241d2bc2d479474">Authorization(인가)<ul>
+<li id="2631371265b08027b2dac0b46eed254c">권한을 부여하거나 권한을 받는 행위나 사실</li>
+</ul></li>
+</ul>
+<h3 id="2631371265b08034bf54f569f2656dab">OIDC(OpenID Connect) 란?</h3>
+
+<ul>
+<li id="2631371265b080299b45ea39c3981ed0">OAuth 2.0 기반의 ID 인증 프로토콜<ul>
+<li id="2631371265b08041a287f0e6e8ef037d">OAuth(Open Authorization)이란 제3자가 HTTP 서비스에 액세스를 얻기 위한 권한 위임 개방형 표준 프로토콜</li>
+<li id="2631371265b080ef9255dfe871960379">OAuth 1.0의 복잡성과 인증 방식을 개선시켜 더 보편화시킨 것이 OAuth 2.0</li>
+<li id="2631371265b080e298acf161dc0f19e6">OAuth 2.0이 Access Token 기반의 권한 위임(인가) 프로토콜이었다면, OIDC는 ID Token 기반의 인증 프로토콜</li>
+</ul></li>
+<li id="2631371265b080d98d3cf5f9c3e50cb0">OAuth 2.0의 시퀀스 다이어그램(Authorization Code 방식)</li>
+</ul>
+<figure id="2a11371265b080679247c96afa74ddc0"><img src="../../media/keycloak-oidc-2a113712-65b0-8067-9247-c96afa74ddc0.png" alt="" loading="lazy"></figure>
+<ol>
+<li id="2631371265b080c58618e29cc0c1c66e">Resource Owner가 Client에 Resource 요청 &amp; Resource로의 접근 권한 인가</li>
+<li id="2631371265b0802aa0a8fe82abdadc9f">Authorization Server는 사용자 인증 및 Client에게 접근 권한을 위임할 것인지 확인</li>
+<li id="2631371265b080c0b605c68af3facac6">Authorization Server가 Client로 Authorization Code 발급</li>
+<li id="2631371265b080cc8c76d3377ab987ef">Client는 발급받은 Authorization Code로 Authorization Server에게 Access Token 요청</li>
+<li id="2631371265b0808488cffde3002be439">Authorization Server는 Client에게 Access Token 발급</li>
+<li id="2631371265b080c08436f84bf2ad3d16">Client는 Access Token을 통해 Resource Server에 접근</li>
+<li id="2631371265b0807aa4b7e47f92187226">Resource Server은 Access Token을 확인 후 Client에게 Resource를 전달</li>
+<li id="2631371265b080aca618f2d1178a7926">Client는 Resource를 Resource Owner에게 전달</li>
+</ol>
+
+<ul>
+<li id="2a11371265b080648222c347a9844f61">Resource Owner<ul>
+<li id="2a11371265b08099997ddc291d01a55b">보호된 리소스에 접근 권한을 부여할 수 있는 주체</li>
+</ul></li>
+<li id="2a11371265b0801aa9f4cb170b7d0821">Resource Server<ul>
+<li id="2a11371265b08098a732c8128b70262b">보호된 리소스를 호스팅 중인 서버<ul>
+<li id="2a11371265b08044b82ff7dcc0f93813">Access Token을 사용하여 리소스 요청을 허용하거나 응답할 수 있음.</li>
+</ul></li>
+</ul></li>
+<li id="2a11371265b080f4912edf0d03889fa3">Client<ul>
+<li id="2a11371265b08097b89bf6173c4efcbc">Resource Owner를 대신하여 보호된 리소스 요청을 보내는 애플리케이션</li>
+</ul></li>
+<li id="2a11371265b080dcb8dff46efaf856da">Authorization Server<ul>
+<li id="2a11371265b080a7aa06f44ea8d399ac">Resource Owner의 신원이 검증되면, Client로 Access Token을 발급해주는 서버</li>
+<li id="2a11371265b08008aad8d344ecc605fa">Authorization Server는 Resource Server와 같을 수도 있고 다를 수도 있음.</li>
+</ul></li>
+<li id="2a11371265b0809aac28f02e17ba4fbd">OIDC에서는 위 다이어그램에서 Access Token과 함께 사용자 신원 정보가 담긴 ID Token을 함께 발급함.</li>
+</ul>
+<h3 id="2631371265b080af9ec9f8f64aa202cc">Keycloak 이란?</h3>
+
+<ul>
+<li id="2631371265b08084ae1df9e5a56c1287">Keycloak은 CNCF에서 관리하는 오픈소스 IAM(Identity and Access Management) 솔루션</li>
+<li id="2631371265b080a58f2cf5a819db18f6">애플리케이션은 Keycloak에게 사용자의 인증/인가 정보를 관리를 위임할 수 있음.</li>
+<li id="2631371265b08022b4a4ff9915a14fb7">OIDC, SAML 기반의 Single Sign On(SSO) 구현</li>
+<li id="2631371265b0801ba0c3cf049b5e7408">GitHub, Facebook, Google 등 소셜 로그인 지원</li>
+<li id="2631371265b0806984a5c61c85c366e8">Keycloak DB 외 LDAP, Active Directory 등 외부 ID 저장소와 통합 가능</li>
+</ul>
+<h4 id="2631371265b080f3bcc5f4cb61ed3a8f">Realm</h4>
+
+<p id="2631371265b080d6bc7dfc82ebc015c0">애플리케이션, 사용자, 역할 등이 묶여 격리된 환경을 제공하는 논리적 단위</p>
+<h4 id="2631371265b080849a35dd2404e60c57">Client</h4>
+
+<p id="2631371265b0801c88d2f2caec339b9f">사용자를 대신하여 Keycloak으로 인증/인가를 요청하는 애플리케이션</p>
+<h4 id="2631371265b08099ad66c01d26c96c8f">Client Scopes</h4>
+
+<p id="2631371265b080a8b32dff53a90703e0">인증/인가에 필요한 정보를 토큰의 각 항목(클레임)에 매핑시키는 규칙들의 그룹</p>
+
+<h3 id="2631371265b0804e9a1ec45cb05c2448">Keycloak으로 SSO 구현하기(with ArgoCD, Grafana, Airflow)</h3>
+
+<h4 id="2631371265b0801ab915c56749e44201">1. Keycloak 설치</h4>
+
+<p id="2631371265b0805ebbc6de39c9dc0223"><a href="https://www.keycloak.org/guides">Guides</a></p>
+<ul>
+<li id="2631371265b080bea854ef55010caef5">가이드 문서를 참고하여 설치</li>
+<li id="2631371265b080bf80d4db7c633eaa27">Raw Yaml 그대로 설치해도 되고, Bitnami Helm Chart를 이용해도 무방</li>
+<li id="2631371265b08096b227d98a9be15dfe">Ingress, Gateway API 등 이용해 외부 오픈</li>
+<li id="2631371265b0800798a3d5325da5c7a7">설치 이후에는 권장 사항에 따라 새로운 관리자 계정을 만들고 admin 계정을 폐기</li>
+</ul>
+
+<h4 id="2631371265b080a29ddfd379774df6ef">2. Realm 생성</h4>
+
+<figure id="2631371265b08078b27bfe864b8c526c"><img src="../../media/keycloak-oidc-26313712-65b0-8078-b27b-fe864b8c526c.png" alt="" loading="lazy"></figure>
+<figure id="2631371265b08030a0cef7a2040e80bf"><img src="../../media/keycloak-oidc-26313712-65b0-8030-a0ce-f7a2040e80bf.png" alt="" loading="lazy"></figure>
+<ul>
+<li id="2631371265b08099a2b6e80f72a791f1">좌측 <code>Manage realms &gt; Create realm</code> 이후 원하는 Realm Name을 기입하고 <code>Create</code> </li>
+<li id="2631371265b08081a511cd158f835160">Relam Name : development</li>
+</ul>
+
+<h4 id="2631371265b0805d9ac0fe9bcd913ba6">3. ArgoCD, Grafana, Airflow Client 생성</h4>
+
+<ul>
+<li id="2631371265b08025acbefaee1ee3d918">Keycloak을 통해 인증/인가 과정을 수행하려는 애플리케이션을 <code>Client</code>로 등록해줘야 한다.</li>
+</ul>
+<figure id="2631371265b0802f9213e9c054fe03f9"><img src="../../media/keycloak-oidc-26313712-65b0-802f-9213-e9c054fe03f9.png" alt="" loading="lazy"></figure>
+
+<ul>
+<li id="2631371265b080f5b9bde155771dab29"><code>Clients &gt; Create client</code></li>
+<li id="2631371265b080c8b5b1c5cf7134fd7b"><strong>ArgoCD </strong><ul>
+<li id="2631371265b0803fbf3be23a029270cd"><strong>Client Type</strong> : OpenID Connect</li>
+<li id="2631371265b080adb74edaedf00b0aa5"><strong>Client ID</strong> : argocd</li>
+<li id="2631371265b08009bb25e49e7df43170"><strong>Name</strong> : argocd</li>
+<li id="2631371265b08051aa22e07642f01b40"><strong>Client authentication</strong> : On</li>
+<li id="2631371265b080359150c1af9d877413"><strong>Authentication flow</strong> : Standard flow</li>
+<li id="2631371265b080648f74c87769720a0d"><strong>Root URL </strong>: [ArgoCD_Web_URL]</li>
+<li id="2631371265b0809bb0e2e1cb0c05cc0d"><strong>Home URL</strong> : /application</li>
+<li id="2631371265b080bf80a0e409ef8577a1"><strong>Valid redirect URIs </strong>:<strong> </strong>[ArgoCD_Web_URL]/auth/callback</li>
+<li id="2631371265b08099a359c55d1e154066"><strong>Web origins </strong>: [ArgoCD_Web_URL]</li>
+</ul></li>
+<li id="2631371265b0809f9ba7e61813e7a431"><strong>Grafana</strong><ul>
+<li id="2631371265b0807382a1e0a188a7f8f8"><strong>Client Type</strong> : OpenID Connect</li>
+<li id="2631371265b080c99ef8d183c77a76fd"><strong>Client ID</strong> : grafana</li>
+<li id="2631371265b08091825edf8dd2b5f235"><strong>Name</strong> : grafana</li>
+<li id="2631371265b0800fba06deb32350210b"><strong>Client authentication</strong> : On</li>
+<li id="2631371265b0804fb3d1f92fa89fa901"><strong>Authentication flow</strong> : Standard flow</li>
+<li id="2631371265b080c793ece49304c55f71"><strong>Root URL </strong>: [Grafana_Web_URL]</li>
+<li id="2631371265b080a3abffca8efccff928"><strong>Home URL</strong> : [Grafana_Web_URL]</li>
+<li id="2631371265b08076ad93e2ba1e6498d5"><strong>Valid redirect URIs </strong>:<strong> </strong>[Grafana_Web_URL]/login/generic_oauth</li>
+<li id="2631371265b0809a9b2cd8faad755c27"><strong>Web origins </strong>: [Grafana_Web_URL]</li>
+</ul></li>
+<li id="2631371265b080cab77fc31dbc7903e0"><strong>Airflow</strong><ul>
+<li id="2631371265b080e1a709fc2f164f2d77"><strong>Client Type</strong> : OpenID Connect</li>
+<li id="2631371265b080f7b739f520050bc761"><strong>Client ID</strong> : airflow</li>
+<li id="2631371265b0806cb41dcd5076192896"><strong>Name</strong> : airflow</li>
+<li id="2631371265b0801e9e3dde3748d65039"><strong>Client authentication</strong> : On</li>
+<li id="2631371265b080df8647ebf98e093778"><strong>Authentication flow</strong> : Standard flow</li>
+<li id="2631371265b080e48cebce00267f462b"><strong>Root URL </strong>: [Airflow_Web_URL]</li>
+<li id="2631371265b080fa92dec5b8dc15852c"><strong>Home URL</strong> : [Airflow_Web_URL]</li>
+<li id="2631371265b0807abb34d17cd77f3e10"><strong>Valid redirect URIs </strong>:<strong> </strong>[Airflow_Web_URL]/oauth-authorized/keycloak</li>
+<li id="2631371265b0807ea593fa38ddc22ce1"><strong>Web origins </strong>: [Airflow_Web_URL]</li>
+</ul></li>
+</ul>
+
+<h4 id="2631371265b080b28aabfb904e67e8f3">4. Admins Group 생성</h4>
+
+<ul>
+<li id="2631371265b0801bb523d72dd2380e53">ArgoCD, Grafana, Airflow 공식 문서에서 권한을 할당하기 위한 매핑에 필요한 토큰 클레임이 각기 다르게 정의되어있기 때문에, 여기서는 <code>Admins</code> 라는 <code>Group</code>에 속해있는 사용자에게 각 서비스의 관리자 권한을 부여하도록 한다.</li>
+</ul>
+<figure id="2631371265b080e7a4daed38b44cc0cb"><img src="../../media/keycloak-oidc-26313712-65b0-80e7-a4da-ed38b44cc0cb.png" alt="" loading="lazy"></figure>
+<ul>
+<li id="2631371265b0803b853be312c4d8804b"><code>Groups &gt; Create group</code> </li>
+<li id="2631371265b08026aaf1cbdb63ff2c29"><strong>Name</strong> : Admins</li>
+</ul>
+
+<h4 id="2631371265b0800f8563fc7fad127665">5. Client Scopes 생성</h4>
+
+<figure id="2631371265b080a0a67fc93c49660dac"><img src="../../media/keycloak-oidc-26313712-65b0-80a0-a67f-c93c49660dac.png" alt="" loading="lazy"></figure>
+<ul>
+<li id="2631371265b080d9b47ff3f243f7b7b9"><code>Client scopes &gt; Create client scope</code> </li>
+<li id="2631371265b08080af03f10be9c6c229"><strong>Name</strong> : groups</li>
+<li id="2631371265b0802984d5ca0214a049c6"><strong>Type </strong>: Default<ul>
+<li id="2631371265b080c09db1c27705de5a57">신규 <code>Client</code> 생성 시에 해당 <code>scope</code>를 <code>Default</code>로 설정할지, <code>Optional</code>로 설정할지 결정한다</li>
+</ul></li>
+</ul>
+
+<h4 id="2631371265b0802a9af1ecfc23edfc7e">6. Mapper 설정</h4>
+
+<figure id="2631371265b080c2b0a3ea1dfd72c0a9"><img src="../../media/keycloak-oidc-26313712-65b0-80c2-b0a3-ea1dfd72c0a9.png" alt="" loading="lazy"></figure>
+<figure id="2631371265b080b7aa80f79771e6d35e"><img src="../../media/keycloak-oidc-26313712-65b0-80b7-aa80-f79771e6d35e.png" alt="" loading="lazy"></figure>
+<figure id="2631371265b0806789d8c8280710600a"><img src="../../media/keycloak-oidc-26313712-65b0-8067-89d8-c8280710600a.png" alt="" loading="lazy"></figure>
+<ul>
+<li id="2631371265b080ffab47ec1f7a531ee9"><code>Mapper</code>란 토큰의 클레임과 정보를 매핑시켜주는 것</li>
+<li id="2631371265b080e5a1c0f5f0135f7ab1"><code>Mappers &gt; Configure a new mapper</code> </li>
+<li id="2631371265b080aabdbef77cd16075c4"><strong>Mapper Type</strong> : Group Membership<ul>
+<li id="2631371265b0800fbec6f067f1db1a8e">Group Membership 이란 사용자가 소속된 Group을 클레임으로 매핑시키는 것</li>
+</ul></li>
+<li id="2631371265b080e9b35cdbd6840d82ae"><strong>Name </strong>: groups</li>
+<li id="2631371265b0800bbe71f9c037267c76"><strong>Token Claim Name </strong>: groups</li>
+<li id="2631371265b08020ad25f8fde141bcc2"><strong>Full group path </strong>: Off</li>
+<li id="2631371265b0807abb2dcc2d78dd2dc0"><strong>Add to ID token</strong> : On</li>
+<li id="2631371265b0802c92f6e1a47ed3ae65"><strong>Add to access token </strong>: On</li>
+<li id="2631371265b08047b967e34fe02c2ecd"><strong>Add to userinfo </strong>: On</li>
+<li id="2631371265b08022a108f1bc3f5a8a27"><strong>Add to token introspection </strong>: On</li>
+<li id="2631371265b0804e8bd6f410b7ea7038">Token Claim Name은 사용자의 그룹이 실제로 토큰에 담길 클레임명을 정하는 것이다.</li>
+</ul>
+
+<h4 id="2631371265b080e59e19f50ad9c186b4">7. ArgoCD Secret, ConfigMap 수정</h4>
+
+<ul>
+<li id="2631371265b080858781f3f8c3f5efbf"><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/keycloak/">Keycloak - Argo CD - Declarative GitOps CD for Kubernetes</a></li>
+</ul>
+<figure id="2631371265b080df8da5d87f3d593ccb"><img src="../../media/keycloak-oidc-26313712-65b0-80df-8da5-d87f3d593ccb.png" alt="" loading="lazy"></figure>
+<ul>
+<li id="2631371265b080529285d2ab11aa45ac"><code>Client Secret</code> 을 복사한 뒤 Base64로 인코딩하여 <code>argocd-secret</code>에 <code>oidc.keycloak.clientSecret</code> 값으로 기입</li>
+<li id="2631371265b080a58e3cd0f2af5672b0"><code>argocd-cm</code> 에 아래와 같이 <code>oidc.config</code> 추가</li>
+<li id="2631371265b0809b957be2b931630d88"><code>argocd-rbac-cm</code>에 아래와 같이 <code>policy.csv</code> 추가</li>
+<li id="2631371265b080ab80f0cbfe01614253">수정 후 <code>argocd-server</code> Restart <pre id="2631371265b080cea113f0bd37ce0e9d"><code data-language="YAML">[dgyoon@kube-master ~]# echo -n &#x27;&lt;Client Secret&gt;&#x27; | base64
+&lt;base64-encoded-value&gt;
+
+[dgyoon@kube-master ~]# kubectl edit -n argocd secret argocd-secret
+===
+apiVersion: v1
+kind: Secret
+metadata:
+  labels:
+    app.kubernetes.io/name: argocd-secret
+    app.kubernetes.io/part-of: argocd
+  name: argocd-secret
+  namespace: argocd
+type: Opaque
+data:
+	...
+  oidc.keycloak.clientSecret: &lt;base64-encoded-value&gt;
+	...
+===
+
+[dgyoon@kube-master ~]# kubectl edit -n argocd cm argocd-cm
+===
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/name: argocd-cm
+    app.kubernetes.io/part-of: argocd
+  name: argocd-cm
+  namespace: argocd
+data:
+  ...
+  oidc.config: |
+    name: keycloak
+    issuer: https://&lt;KEYCLOAK WEB URL&gt;/realms/&lt;REALM NAME&gt;
+    clientID: argocd
+    clientSecret: $oidc.keycloak.clientSecret
+    requestedScopes: [&quot;openid&quot;,&quot;profile&quot;,&quot;email&quot;,&quot;groups&quot;]
+  ...
+===
+
+[dgyoon@kube-master ~]# kubectl edit -n argocd cm argocd-rbac-cm
+===
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/name: argocd-rbac-cm
+    app.kubernetes.io/part-of: argocd
+  name: argocd-rbac-cm
+  namespace: argocd
+data:
+  policy.csv: |
+    g, Admins, role:admin
+===
+
+[dgyoon@kube-master ~]# kubectl rollout restart deployment argocd-server -n argocd</code></pre></li>
+</ul>
+
+<h4 id="2631371265b080658939c24dbe6ddd30">8. Grafana grafana.ini 수정</h4>
+
+<ul>
+<li id="2631371265b080278f2cd445497376cd"><a href="https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-authentication/keycloak/">Configure Keycloak OAuth2 authentication | Grafana documentation</a></li>
+<li id="2631371265b080debf9ac7c4d609d37c">Helm Chart로 설치한 Grafana라면 <code>values.yaml</code> 수정</li>
+<li id="2631371265b080ff81fdd505c8f80c27"><code>role_attribute_path</code> 에 정의된 대로 <code>groups</code> 클레임에 <code>Admins</code>가 포함되어 있다면 Admin 권한 할당</li>
+</ul>
+<pre id="2631371265b08067b114d8466fd80e83"><code data-language="YAML">grafana.ini:
+  auth.generic_oauth:
+    enabled: true
+    name: Keycloak-OAuth
+    allow_sign_up: true
+    client_id: grafana
+    client_secret: &lt;GRAFANA_CLIENT_SECRET&gt;
+    scopes: openid email profile groups
+    email_attribute_path: email
+    login_attribute_path: username
+    name_attribute_path: full_name
+    auth_url: https://&lt;KEYCLOAK_WEB_URL&gt;/realms/&lt;REALM_NAME&gt;/protocol/openid-connect/auth
+    token_url: https://&lt;KEYCLOAK_WEB_URL&gt;/realms/&lt;REALM_NAME&gt;/protocol/openid-connect/token
+    api_url: https://&lt;KEYCLOAK_WEB_URL&gt;/realms/&lt;REALM_NAME&gt;/protocol/openid-connect/userinfo
+    role_attribute_path: contains(groups[*], &#x27;Admins&#x27;) &amp;&amp; &#x27;Admin&#x27; || contains(groups[*], &#x27;editor&#x27;) &amp;&amp; &#x27;Editor&#x27; || &#x27;Viewer&#x27;</code></pre>
+
+<h4 id="2631371265b080ea9080df50e34d4506">9. Keycloak webserverconfig 수정</h4>
+
+<ul>
+<li id="2631371265b08047ad29f84005fd1390"><a href="https://airflow.apache.org/docs/apache-airflow-providers-fab/stable/auth-manager/webserver-authentication.html#example-using-team-based-authorization-with-keycloak">FAB auth manager authentication — apache-airflow-providers-fab Documentation</a></li>
+<li id="2631371265b080f9b285f9988c05bb83">Helm Chart로 설치한 Airflow라면 <code>values.yaml</code> 수정</li>
+</ul>
+<pre id="2631371265b080acb9aecf064c8be828"><code data-language="YAML">web:
+  webserverConfig:
+    enabled: true
+    stringOverride: |
+        import logging
+        from base64 import b64decode
+
+        import jwt
+        import requests
+        from cryptography.hazmat.primitives import serialization
+        from flask_appbuilder.security.manager import AUTH_OAUTH
+
+        from airflow.www.security import AirflowSecurityManager
+
+        log = logging.getLogger(__name__)
+
+        AUTH_TYPE = AUTH_OAUTH
+        AUTH_USER_REGISTRATION = True
+        AUTH_ROLES_SYNC_AT_LOGIN = True
+        AUTH_USER_REGISTRATION_ROLE = &quot;Viewer&quot;
+        OIDC_ISSUER = &quot;https://&lt;KEYCLOAK_WEB_URL&gt;/realms/&lt;REALM_NAME&gt;&quot;
+
+        # Make sure you create these role on Keycloak
+        AUTH_ROLES_MAPPING = {
+            &quot;Viewer&quot;: [&quot;Viewer&quot;],
+            &quot;Admins&quot;: [&quot;Admin&quot;],
+            &quot;User&quot;: [&quot;User&quot;],
+            &quot;Public&quot;: [&quot;Public&quot;],
+            &quot;Op&quot;: [&quot;Op&quot;],
+        }
+
+        OAUTH_PROVIDERS = [
+            {
+                &quot;name&quot;: &quot;keycloak&quot;,
+                &quot;icon&quot;: &quot;fa-key&quot;,
+                &quot;token_key&quot;: &quot;access_token&quot;,
+                &quot;remote_app&quot;: {
+                    &quot;client_id&quot;: &quot;airflow&quot;,
+                    &quot;client_secret&quot;: &quot;&lt;AIRFLOW_CLIENT_SECRET&gt;&quot;,
+                    &quot;server_metadata_url&quot;: &quot;https://&lt;KEYCLOAK_WEB_URL&gt;/realms/&lt;REALM_NAME&gt;/.well-known/openid-configuration&quot;,
+                    &quot;api_base_url&quot;: &quot;https://&lt;KEYCLOAK_WEB_URL&gt;/realms/&lt;REALM_NAME&gt;/protocol/openid-connect&quot;,
+                    &quot;client_kwargs&quot;: {&quot;scope&quot;: &quot;email profile groups&quot;},
+                    &quot;access_token_url&quot;: &quot;https://&lt;KEYCLOAK_WEB_URL&gt;/realms/&lt;REALM_NAME&gt;/protocol/openid-connect/token&quot;,
+                    &quot;authorize_url&quot;: &quot;https://&lt;KEYCLOAK_WEB_URL&gt;/realms/&lt;REALM_NAME&gt;/protocol/openid-connect/auth&quot;,
+                    &quot;request_token_url&quot;: None,
+                },
+            }
+        ]
+
+        # Fetch public key
+        req = requests.get(OIDC_ISSUER)
+        key_der_base64 = req.json()[&quot;public_key&quot;]
+        key_der = b64decode(key_der_base64.encode())
+        public_key = serialization.load_der_public_key(key_der)
+
+
+        class CustomSecurityManager(AirflowSecurityManager):
+            def get_oauth_user_info(self, provider, response):
+                if provider == &quot;keycloak&quot;:
+                    token = response[&quot;access_token&quot;]
+                    me = jwt.decode(token, public_key, algorithms=[&quot;HS256&quot;, &quot;RS256&quot;], audience=&quot;account&quot;)
+
+                    groups = me.get(&quot;groups&quot;, [])
+
+                    log.info(&quot;groups: {0}&quot;.format(groups))
+
+                    if not groups:
+                        groups = [&quot;Viewer&quot;]
+
+                    userinfo = {
+                        &quot;username&quot;: me.get(&quot;preferred_username&quot;),
+                        &quot;email&quot;: me.get(&quot;email&quot;),
+                        &quot;first_name&quot;: me.get(&quot;given_name&quot;),
+                        &quot;last_name&quot;: me.get(&quot;family_name&quot;),
+                        &quot;role_keys&quot;: groups,
+                    }
+
+                    log.info(&quot;user info: {0}&quot;.format(userinfo))
+
+                    return userinfo
+                else:
+                    return {}
+
+
+        # Make sure to replace this with your own implementation of AirflowSecurityManager class
+        SECURITY_MANAGER_CLASS = CustomSecurityManager</code></pre>
+
+<h4 id="2631371265b080e79cc2c035c3372acc">10. ArgoCD, Grafana, Airflow SSO 구현</h4>
+
+<ul>
+<li id="2631371265b080e29722e0c00388888c"><code>Sign in via Keycloak</code> 버튼을 통해 아이디/비밀번호를 입력해 로그인하면 다른 애플리케이션에서는 버튼 클릭만으로 로그인 가능</li>
+</ul>
+<figure id="2631371265b080dbac70ce8722321d48"><img src="../../media/keycloak-oidc-26313712-65b0-80db-ac70-ce8722321d48.png" alt="" loading="lazy"></figure>
+<figure id="2631371265b08013a2aac6f2374166a4"><img src="../../media/keycloak-oidc-26313712-65b0-8013-a2aa-c6f2374166a4.png" alt="" loading="lazy"></figure>
+<figure id="2631371265b080d5b084f8b6cb71d544"><img src="../../media/keycloak-oidc-26313712-65b0-80d5-b084-f8b6cb71d544.png" alt="" loading="lazy"></figure>
+<h4 id="2631371265b080d39329c1bf17710514"><strong>인증/인가 Flow(ArgoCD)</strong></h4>
+
+<ol>
+<li id="2631371265b08096908cf4b64da0b25c">사용자가 <code>Login Via Keycloak</code> 버튼을 클릭하면, Keycloak Login 화면으로 리디렉션시키며, URL 상의 <code>rediect_uri</code> 에 클라이언트의 주소를 남김<ol>
+<li id="2631371265b0805d9297ee7441de78ff">Keycloak에 등록된 Client ID와 요청할 Scope 포함</li>
+</ol>
+<pre id="2631371265b080559dd9de177c0d7994"><code data-language="Markup">https://&lt;KEYCLOAK_WEB_URL&gt;/realms/&lt;REALM_NAME&gt;/protocol/openid-connect/auth?client_id=argocd-dev&amp;redirect_uri=https%3A%2F%&lt;ARGOCD_WEB_URL&gt;%2Fauth%2Fcallback&amp;response_type=code&amp;scope=openid+profile+email+groups&amp;state=rNsquawYZwluTEsfkbNemuld</code></pre></li>
+<li id="2631371265b0801bb0d4c51fdb008c63">사용자가 Keycloak Login 화면에서 로그인에 성공한다면, <code>redirect_uri</code>에 <code>Authorization Code</code> 를 담아 다시 리디렉션시킴.<pre id="2631371265b080638f06c9b1739617b3"><code data-language="Markup">https://&lt;ARGOCD_WEB_URL&gt;/auth/callback?state=rNsquawYZwluTEsfkbNemuld&amp;session_state=ef7339c1-5084-413b-9df3-c40e462853e2&amp;iss=https%3A%2F%2Fkeycloak.testworks.dev%2Frealms%2Fddock-ddock&amp;code=4c1d60fa-9af3-4941-8346-828ccb754fdf.ef7339c1-5084-413b-9df3-c40e462853e2.5d7e0d08-1dcc-4735-aa88-1461f93e18d2</code></pre></li>
+<li id="2631371265b08091bd0bc0a44cbe2abe"><code>/auth/callback</code> API가 호출되어 <code>Authorization Code</code>를 Keycloak에서 Access Token과 ID Token으로 Exchange<ol>
+<li id="2631371265b080f0b5a2d8281d977ba4"><code>POST /realms/ddock-ddock/protocol/openid-connect/token</code> </li>
+<li id="2631371265b08010a85bd79e36abec99">Access Token은 인가, ID Token은 인증</li>
+<li id="2631371265b080879f51fb3082f2cd73">Access Token, ID Token을 바로 발급받지 않고, 굳이 <code>Authorization Code</code>를 통해 발급받는 이유?<ol>
+<li id="2631371265b08059a9b4e8540271dadd"><code>redirect_uri</code>로 전달하기 때문에 Access Token이 탈취될 위험이 있음</li>
+<li id="2631371265b080159956ec3c147815ae">토큰이 사용자의 브라우저에 저장되지 않고, 백엔드 서버 간 API 통신으로 더 안전한 통신 가능</li>
+<li id="2631371265b08019943bceca51801efd">토큰 요청 시 Keycloak에 등록된 <code>Client Secret</code>이 필요하기 때문에 <code>Authorization Code</code> 가 탈취당하더라도 토큰을 발급받을 수 없음(백엔드 서버만 소유)</li>
+</ol></li>
+</ol></li>
+<li id="2631371265b0807f86abe718137b4cec">ArgoCD는 ID Token을 기반으로 <code>argocd.token</code> 세션 토큰을 생성하여 사용자 브라우저에 쿠키로 저장<ol>
+<li id="2631371265b080be87e6e5414f337d24">ArgoCD는 자체적인 권한 제어 방식(RBAC)이 있기 때문에, Access Token을 인가에 사용하지는 않고, Keycloak UserInfo 엔드포인트를 호출할 때 사용함.</li>
+</ol>
+
+
+</li>
+</ol>
+<h3 id="2631371265b080e3ad45edb171affa0a">참조</h3>
+
+<ul>
+<li id="2631371265b080bca2cfdb1ee751bb0d"><a href="https://www.keycloak.org/guides">Guides</a></li>
+<li id="2631371265b080d08664e8de09284f75"><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/keycloak/">Keycloak - Argo CD - Declarative GitOps CD for Kubernetes</a></li>
+<li id="2631371265b0800c8352defe3c2a5eb9"><a href="https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-authentication/keycloak/">Configure Keycloak OAuth2 authentication | Grafana documentation</a></li>
+<li id="2631371265b080ba9eb7dba0bdf208b7"><a href="https://airflow.apache.org/docs/apache-airflow-providers-fab/stable/auth-manager/webserver-authentication.html#example-using-team-based-authorization-with-keycloak">FAB auth manager authentication — apache-airflow-providers-fab Documentation</a></li>
+</ul>

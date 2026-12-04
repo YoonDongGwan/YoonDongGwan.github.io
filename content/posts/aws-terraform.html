@@ -1,0 +1,1206 @@
+<h2 id="2641371265b080718677e4294d71f4f3">Part 1.</h2>
+
+<h3 id="2641371265b080ae9dd8ef09d1fe1c61">시작하며</h3>
+
+<p id="2641371265b08025b9eef488faa00696">한 달동안 Terraform으로 신규 AWS 운영 환경을 구성해보는 작업을 맡았었는데, 이를 정리해보려고 한다.</p>
+<p id="2641371265b0804a84c5cc35ae6ce67b">이번 글에서는 VPC와 서브넷까지 만들어보려 한다.</p>
+<p id="2641371265b08096bb75c2fa7d6b7640">Terraform 설치와 AWS 사용자 인증(.aws/credentials)은 되어있다고 가정하고 시작하자.</p>
+<p id="2641371265b0802ca614c08b63a01c3e">최종 소스코드는 아래 깃허브에 업로드 되어있다.(aws 디렉토리)</p>
+<ul>
+<li id="2641371265b080458ea3ed598a49738c"><a href="https://github.com/YoonDongGwan/terraform-demo.git">https://github.com/YoonDongGwan/terraform-demo.git</a></li>
+</ul>
+<h3 id="2641371265b0809a9213c4ef6c9564dc">설계도</h3>
+
+<figure id="2641371265b0804f8980efa1d2f450cb"><img src="../../media/aws-terraform-26413712-65b0-804f-8980-efa1d2f450cb.png" alt="" loading="lazy"></figure>
+<p id="2641371265b080bb868eff3f03c2380f">Terraform을 통해 최종적으로 만들어보려하는 아키텍처이며, 사용하는 리소스는 아래와 같다.</p>
+<ul>
+<li id="2641371265b08013a0dcd6a2d4675871">VPC</li>
+<li id="2641371265b0807781a0e60ee1d1938e">EC2</li>
+<li id="2641371265b0807d9adefb8f75055b86">EKS</li>
+<li id="2641371265b08036accdda0c6cc36627">RDS</li>
+<li id="2641371265b080c9b957df7efbaa89b0">S3</li>
+<li id="2641371265b080d7859ac7f74d42232d">CloudFront</li>
+</ul>
+<p id="2641371265b080dd8654cb876d1c191f">CloudFront + S3로 VueJS로 개발한 샘플 SPA(Single Page Application)를 배포하여 웹 호스팅하도록 구성하고 Spring Boot로 개발한 샘플 WAS를 컨테이너로 패키징해 EKS로 배포할 것이며, WAS에 연결될 RDS까지 사용해 볼 것이다.</p>
+<h3 id="2641371265b080f5b071d90b0c7dea56">네이밍 룰</h3>
+
+<p id="2641371265b08071b74bc3d41317d7b3">시작하기 전에, 생성할 AWS 리소스에 대해 네이밍 룰을 명확하게 정하고 시작하고 싶었다.</p>
+<p id="2641371265b0809f851fcdade4d27a30">누구나 공감할 것이라 생각되는데, 리소스명 규칙이 없으면 이름 정하는데에만 시간을 꽤나 쏟게 되고, 추후에 이름을 수정하고 싶어도 마음대로 수정하지 못하는 리소스도 있기 때문이다.</p>
+<p id="2641371265b080dea93dd1be11c360f3">여러 블로그와 베스트 프랙티스 등을 찾아보며 내가 정한 리소스 네이밍 룰은 아래와 같다.</p>
+<p id="2641371265b08057b628ea65a1a8d748"><code>[리소스명]-[리전/AZ]-[환경]-[public/private]-[용도]</code></p>
+<p id="2641371265b08014bf51c6715f397049">여기서 <code>public/private</code> 부분은 서브넷이나 네트워크 관련된 리소스에만 추가하기로 했고, <code>[환경], [용도]</code>는 <code>dev,stg,prd</code>나 <code>app,database,web</code> 등을 의미하는데 이번 포스팅에서는 제외하기로 했다.</p>
+<p id="2641371265b080ecaa34f9ed5ac8e8d4">그리고 Terraform에서 사용되는 블록 개체명은 <code>-</code>이 아닌 <code>_</code>를 사용하기로 했다.</p>
+<p id="2641371265b080b88426cf7047fa620b">그 이유는 <a href="https://cloud.google.com/docs/terraform/best-practices/general-style-structure?hl=ko#naming-convention">이 문서</a>에서 권장하는 항목이기 때문...</p>
+<h3 id="2641371265b080f19255f79b3d0702e5">Terraform Module</h3>
+
+<p id="2641371265b080fdabf7f6a769e909ce">Terraform 시작 전에 어떤 식으로 리소스를 관리하면 좋을 지 찾아봤는데, 모듈화하여 관리하는 것이 베스트 프랙티스로 여겨지는 듯하다.</p>
+<p id="2641371265b08053b2bdd16bb808eeae">모듈화하여 관리하는 것에는 아래와 같은 장점이 있다.</p>
+<ul>
+<li id="2641371265b080869093fc2092a5dc31">재사용성 증가(=중복 코드 제거)</li>
+<li id="2641371265b08041a297f06ec7c670ff">리소스별 관리 구별</li>
+<li id="2641371265b0809db149d711c811c3ed">복잡한 설정 추상화 가능</li>
+</ul>
+<p id="2641371265b08007bd90d8b22135028c">이번 작업에서는 이 모듈 구조를 적용해보기로 했고, 사실 모듈 구조를 이해하는데는 시간이 조금 걸렸다.</p>
+<p id="2641371265b08082a8b7cdf6d54d5ca6">모듈화를 하는 것이 베스트 프랙티스이긴 하지만 정답은 아니기에, 결국 자기 입맛에 맞게끔 관리하는 편이 좋다는 생각이 든다.</p>
+<p id="2641371265b08056931cfbd7ed63c3e5">루트 모듈에 여러 리소스를 파일명으로 구분해서 꼬이지 않고 잘 정리할 수만 있다면 모듈 구조보다 오히려 좋은 점도 많을 것이라고 생각한다.</p>
+<p id="2641371265b08026ad73e9befa2d840d">최종적으로 생성될 Terraform 구조는 아래와 같다.</p>
+<pre id="2641371265b0806e8443cc487c317192"><code data-language="Plain Text">[dgyoon@terraform aws]# tree
+.
+├── main.tf
+├── modules
+│   ├── cloudfront
+│   │   ├── main.tf
+│   │   ├── output.tf
+│   │   └── variable.tf
+│   ├── ec2
+│   │   ├── main.tf
+│   │   ├── output.tf
+│   │   └── variable.tf
+│   ├── ecr
+│   │   └── main.tf
+│   ├── eks
+│   │   ├── main.tf
+│   │   └── variable.tf
+│   ├── rds
+│   │   ├── main.tf
+│   │   └── variable.tf
+│   ├── s3
+│   │   ├── main.tf
+│   │   ├── output.tf
+│   │   └── variable.tf
+│   ├── subnet
+│   │   ├── main.tf
+│   │   ├── output.tf
+│   │   └── variable.tf
+│   └── vpc
+│       ├── main.tf
+│       ├── output.tf
+│       └── variable.tf
+├── output.tf
+└── variable.tf
+</code></pre>
+<p id="2641371265b0801e85bbc35c5aa8de8f">모듈 구조에서는 각 모듈이 폴더별로 구분이 되고, 주로 <code>main.tf</code>, <code>variable.tf</code>, <code>output.tf</code> 파일을 사용한다.</p>
+<p id="2641371265b08084b87fdbfe3b249f08"><code>main.tf</code>에 리소스 코드가 담기게 되고, <code>variable.tf</code>와 <code>output.tf</code>는 외부에서 리소스 코드에 데이터를 넣어 줄때(<a href="http://variable.tf/">variable.tf</a>), 혹은 리소스 코드에서 외부로 데이터를 내보낼 때(<a href="http://output.tf/">output.tf</a>)를 사용하게 된다.</p>
+<h3 id="2641371265b080ff820fd5010b5695c8">ROOT 모듈</h3>
+
+<p id="2641371265b080769461c57fca401048">처음 시작할 때 필요한 최상단 경로(루트 모듈)의 <code>main.tf</code>는 아래와 같다.</p>
+<pre id="2641371265b080bd84b9d10fcb387351"><code data-language="Plain Text">terraform {
+  required_providers {
+    aws = {
+      source  = &quot;hashicorp/aws&quot;
+      version = &quot;5.80.0&quot;
+    }
+  }
+}
+
+provider &quot;aws&quot; {
+  region = &quot;ap-northeast-2&quot;
+}
+</code></pre>
+<p id="2641371265b0804a8b64c01274ddd8ed">위 코드는 <a href="https://registry.terraform.io/providers/hashicorp/aws/latest/docs">Terraform AWS 문서</a>에 그대로 기술되어 있는 코드이다.</p>
+<p id="2641371265b080bdaa67dc0cb721c632">위 링크를 타고 들어가 우측 <code>USE PROVIDER</code>를 클릭해 코드를 복사해오면 된다.</p>
+<p id="2641371265b08011a136fff2e145b3d3">terraform 블록에 사용할 provider까지 명시했다면 <code>terraform init</code>을 통해 사용할 인프라 공급자(여기서 AWS)의 API를 호출할 수 있는 플러그인을 가져오자.</p>
+<p id="2641371265b0809aa29ddbc198f76c98"><code>.terraform/providers</code> 하위에 해당 provider의 플러그인 파일을 확인할 수 있을 것이다.</p>
+<p id="2641371265b080908325f8414a709f5d">나의 경우 <code>terraform-provider-aws_v5.80.0_x5.exe</code> 파일이다</p>
+<h3 id="2641371265b080c38e5de50ad6d86739">VPC 모듈</h3>
+
+<p id="2641371265b080259e84eae4e7faaf73">이제 모듈 구조를 적용해볼테니 프로젝트 최상위 경로에 <code>modules</code> 폴더를 만들고 그 아래에 <code>vpc</code> 폴더를 생성한다.</p>
+<p id="2641371265b080e481e4d5d8cd9b67e1">그리고 아래와 같이 <code>main.tf</code>를 작성한다.<br>
+<strong>modules/vpc/main.tf</strong></p>
+<pre id="2641371265b080d29470cafc499900ea"><code data-language="Plain Text">resource &quot;aws_vpc&quot; &quot;vpc&quot; {
+  cidr_block = var.vpc_cidr_block
+  tags = {
+    Name = &quot;vpc-${var.region}&quot;
+  }
+
+}
+</code></pre>
+<p id="2641371265b0806bbffecbd2e335098e">resource 블록은 실제로 AWS 계정안에 생성할 리소스를 명시하는 블록이다.</p>
+<p id="2641371265b08070a681d5f20ade4cee">resource 블록을 작성할 때에는 상단에 언급했던 문서를 꼭 참고해 필요한 인자가 무엇인지 파악하고 작성해야 한다.</p>
+<p id="2641371265b08081ab66f068279278fb">우리는 VPC를 먼저 만들어야하기에 <code>resource &quot;aws_vpc&quot;</code> 블록을 작성한다.</p>
+<p id="2641371265b080d5b21bdf654d5cb7ad"><code>resource &quot;aws_vpc&quot; &quot;vpc&quot;</code>는 AWS 프로바이더를 통해 생성할 VPC를 정의하는 의미이며, 뒤의 <code>&quot;vpc&quot;</code>가 해당 리소스의 개체명이 된다.</p>
+<p id="2641371265b0804ca2bcd7a881469c55">객체 지향 언어를 사용해봤다면 금방 이해가 갈 것이다.</p>
+<p id="2641371265b0802ab765c1c3d18dbdf0">그리고 안에 <code>cidr_block = var.vpc_cidr_block</code>으로 VPC에서 사용할 IPv4 범위를 정의한다.</p>
+<p id="2641371265b0802c8c51f69ec1943e79"><code>var</code>은 variable 블록에서 선언한 변수를 가져오는 것이며, <code>variable.tf</code> 파일에 정의되어 있다.</p>
+<p id="2641371265b08014bc78daa5b5b21c08"><code>tags = {     Name = &quot;vpc-${var.region}&quot;   }</code>는 VPC의 이름을 정하기 위해 태그를 달아준 것이며 자유롭게 변경해도 된다.</p>
+<p id="2641371265b08079bc37fd25349b512e"><strong>modules/vpc/variable.tf</strong></p>
+<pre id="2641371265b080dc853bf070dafcd17a"><code data-language="Plain Text">variable &quot;vpc_cidr_block&quot; {
+  type = string
+}
+variable &quot;region&quot; {
+  type = string
+}
+</code></pre>
+<p id="2641371265b080f8be95f54574dfb08b">variable 블록에서는 외부에서 resource 블록안으로 주입시켜줄 변수를 선언한다.</p>
+<p id="2641371265b08076bd00c2cc5a1cc5ae">VPC의 CIDR과 리전을 꼭 외부에서 주입시켜야 하는가에 대한 질문이 생길 수 있는데 꼭 그러지 않아도 된다.</p>
+<p id="2641371265b0806eb164e259bdd98675">다만 환경별로 달라질 수 있는 변수를 주로 <code>terraform.tfvars</code> 파일에 담아 관리하기 때문에 그렇다.</p>
+<p id="2641371265b08009a66ac63a290e17a1"><strong><a href="http://variable.tf/">variable.tf</a></strong></p>
+<pre id="2641371265b080edb126fdaf2e911f39"><code data-language="Plain Text">variable &quot;vpc_cidr_block&quot; {
+  type = string
+}
+variable &quot;region&quot; {
+  type    = string
+}
+</code></pre>
+<p id="2641371265b0808685eadd33c5838bfb">변수명만 같을 뿐 여기는 루트 모듈의 <code>variable.tf</code>이다.</p>
+<p id="2641371265b08016bbb7d5297488722c"><strong>terraform.tfvars</strong></p>
+<pre id="2641371265b080a5b8abc04c01f19cdd"><code data-language="Plain Text">vpc_cidr_block = &quot;10.100.0.0/16&quot;
+region = &quot;ap-northeast-2&quot;
+</code></pre>
+<p id="2641371265b080e9a3d0f81d9681e3a3">VPC CIDR을 <code>10.100.0.0/16</code>으로 정했고 리전은 서울 리전이다.</p>
+<p id="2641371265b0801ab20df89715aa4b67"><code>terraform.tfvars</code> 파일에 명시되어 있지 않고, default 값이 정해져있지 않다면 <code>terraform apply</code> 단계에서 주입시킬 수도 있다.</p>
+<p id="2641371265b080bb8708fc71abc14804">참고로 <code>terraform.tfvars</code>은 로컬 환경에 필요한 변수를 정의하기 때문에 GIT에는 업로드하지 않는 것이 좋다.</p>
+<p id="2641371265b0805ca0dece07bcd842cc">권장하는 Terraform gitignore 파일 목록은 아래 링크에 있다.</p>
+<ul>
+<li id="2641371265b0806abc7fe729778f05d2"><a href="https://github.com/github/gitignore/blob/main/Terraform.gitignore">https://github.com/github/gitignore/blob/main/Terraform.gitignore</a></li>
+</ul>
+<p id="2641371265b0809e8fdac3873f7bee36">그리고 이제 다시 루트 모듈로 돌아가 <code>main.tf</code>에서 VPC 모듈을 호출한다.</p>
+<p id="2641371265b0805aabc8e13f50d1004a"><strong><a href="http://main.tf/">main.tf</a></strong></p>
+<pre id="2641371265b08083a815fdd9555ccdd9"><code data-language="Plain Text">terraform {
+  required_providers {
+    aws = {
+      source  = &quot;hashicorp/aws&quot;
+      version = &quot;5.80.0&quot;
+    }
+  }
+}
+
+provider &quot;aws&quot; {
+  region = var.region
+}
+
+module &quot;vpc&quot; {
+  source         = &quot;./vpc&quot;
+  vpc_cidr_block = var.vpc_cidr_block
+  region         = var.region
+}
+</code></pre>
+<p id="2641371265b080bcae2bc17851cd8f67">루트 모듈에서 하위 모듈을 호출한 이후에는 <code>terraform init</code>을 꼭 해주어야 한다.</p>
+<p id="2641371265b08058adb6ed1515ae0b1c">이렇게 되면 <code>terraform.tfvars</code> 파일에 명시된 <code>vpc_cidr_block</code>, <code>region</code> 값이 루트 모듈의 <code>variable.tf</code>에 명시된 변수에 담겨 <code>module &quot;vpc&quot;</code> 블록안에 <code>var.vpc_cidr_block</code>, <code>var.region</code>에 담겨 최종적으로 리소스 모듈에 주입되는 것이다.</p>
+<p id="2641371265b08094869dd2a10a838da8">이렇게 작성하고 루트 모듈 커맨드 창에서 <code>terraform plan</code>을 입력하면 Terraform 코드를 통해 수행될 계획이 출력된다.</p>
+<p id="2641371265b0803ebc27f0b062f4f709">그리고 <code>terraform apply</code> 후 실행 계획이 그대로 출력된다면 <code>yes</code>를 입력해 VPC를 생성하고 AWS 콘솔에 접속하여 생성된 VPC를 확인해보자.</p>
+<figure id="2641371265b0802592b4fc861b073f3b"><img src="../../media/aws-terraform-26413712-65b0-8025-92b4-fc861b073f3b.png" alt="" loading="lazy"></figure>
+<p id="2641371265b0808db73dda6589d56f12">원하는 CIDR과 리전 값으로 생성이 잘 되었다.</p>
+<p id="2641371265b08064b1cdf1d26f19c20c">이제 서브넷을 생성해보자.</p>
+<h3 id="2641371265b08088a850c9442bc785c9">Subnet 모듈</h3>
+
+<p id="2641371265b08020b92cd835f966f732">서브넷을 통해 모듈화를 통해 왜 재사용성이 증가하고 중복 코드가 줄어드는지 알아보자.</p>
+<p id="2641371265b080b8b118c0c607e8dce9">우선 서브넷에는 퍼블릭 서브넷과 프라이빗 서브넷이 존재한다.</p>
+<p id="2641371265b080c394a0fcac2557b9f3">퍼블릭 서브넷은 인터넷 접근이 자유롭고 외부 트래픽도 자유롭게 받을 수 있는 서브넷이며, 프라이빗 서브넷은 인터넷 접근이 제한적이며 내부 네트워크에서만 혹은 지정한 호스트만 접근 가능한 서브넷이다.</p>
+<p id="2641371265b0807c829bf56401c47a47">우리는 하나의 서브넷 모듈을 만들고 두 종류의 서브넷을 만들 것이다.</p>
+<p id="2641371265b080ffa5e9f534b7d3bb42"><code>modules</code> 폴더 하위에 <code>subnet</code> 폴더를 만들어 <code>main.tf</code>를 작성한다.</p>
+<p id="2641371265b0800ebdefcd620858b6bd"><strong>modules/subnet/main.tf</strong></p>
+<pre id="2641371265b080c283b6c0b9ca249f17"><code data-language="Plain Text">resource &quot;aws_subnet&quot; &quot;subnet&quot; {
+  for_each = var.subnet_cidr_blocks
+  vpc_id = var.vpc_id
+  cidr_block = each.value
+  availability_zone = each.key
+  map_public_ip_on_launch = var.automatic_public_ip
+  tags = {
+    Name = &quot;subnet-${each.key}-${var.access_modifier}&quot;
+  }
+}
+</code></pre>
+<p id="2641371265b080aa8aa9dec141397e7c">처음보면 당황스러울 수 있으나 어렵지 않다.</p>
+<p id="2641371265b0801d8cf1fc3996689078">우선 나는 외부에서 각 서브넷의 CIDR을 지정해 주입할 것이고, 생성할 서브넷 수만큼 정의할 것인데, 그 목록을 변수 <code>subnet_cidr_blocks</code>에 <code>&quot;key&quot; = &quot;value&quot; </code> 형태의 <code>map(string)</code> 형태로 정의할 것이다.</p>
+<p id="2641371265b080769d78eed8c7f2c4ca">여기서 <code>for_each = var.subnet_cidr_blocks</code> 구문을 보면 <code>var.subnet_cidr_blocks</code> 담긴 항목만큼 반복해 리소스를 생성한다.</p>
+<p id="2641371265b08081a0aefd659ca5077e">즉, <code>subnet_cidr_blocks</code>에 CIDR을 4개 정의했다면, 서브넷이 4개가 생기는 것이다.</p>
+<p id="2641371265b0801daf49f63bb9377493">아래 <code>each.value, each.key</code>는 <code>for_each</code>의 각 순회되는 키와 밸류에 해당하는 값을 가져오는 것이고 여기선 <code>each.key</code>가 AZ, <code>each.value</code>가 CIDR이 되겠다.</p>
+<p id="2641371265b080178d31c17327026503"><code>vpc_id, cidr_block, availability_zone</code>은 서브넷의 소속 VPC, CIDR, AZ를 지정하는 것이며, <code>map_public_ip_on_launch</code>은 해당 서브넷에 생성되는 인스턴스에 자동으로 공인 IP를 부여할지에 대한 여부이다.</p>
+<p id="2641371265b080099f5df817264d7971">여기서 <code>vpc_id</code>의 경우 위 VPC 모듈에서 생성한 VPC의 <code>id</code>를 가져와야 한다.</p>
+<p id="2641371265b0804f9ff7f0b0337d81b4">즉, VPC 모듈에서 서브넷 모듈로 <code>id</code>를 전달해주어야 한다는 의미이다.</p>
+<p id="2641371265b08087b222ec2508bfbc0c">모듈과 모듈간의 데이터 전달은 <code>output.tf</code>, <code>variable.tf</code>를 통해 가능하다.</p>
+<p id="2641371265b080c2a493d1187c9d87db"><strong>modules/vpc/output.tf</strong></p>
+<pre id="2641371265b08086ae6ffa80b1e77b27"><code data-language="Plain Text">output &quot;vpc_id&quot; {
+  value = aws_vpc.vpc.id
+}
+</code></pre>
+<p id="2641371265b080129e73c9fa9ad5f0f4">VPC 모듈의 <code>output.tf</code> 파일에서는 외부로 전달시킬 값을 선언하고, 반대로 값을 받아야 하는 서브넷 모듈에서는 <code>variable.tf</code> 파일에 변수를 선언한다.</p>
+<p id="2641371265b080b6927ff6add85bf9b7"><strong>modules/subnet/variable.tf</strong></p>
+<pre id="2641371265b080baa324e499618d87cc"><code data-language="Plain Text">variable &quot;vpc_id&quot; {
+  type = string
+}
+</code></pre>
+<p id="2641371265b080988ea8d7ec5a27ec00">데이터 전달은 두 모듈의 상위 모듈(여기서는 루트 모듈)에서 아래와 같이 수행할 수 있다.</p>
+<p id="2641371265b08043b308e34511541d5b"><strong><a href="http://main.tf/">main.tf</a></strong></p>
+<pre id="2641371265b080bbb0f6ced55a7da3fa"><code data-language="Plain Text">module &quot;vpc&quot; {
+  source         = &quot;./vpc&quot;
+  ...
+}
+
+module &quot;public_subnet&quot; {
+  source              = &quot;./subnet&quot;
+  ...
+  vpc_id              = module.vpc.vpc_id
+  ...
+}
+</code></pre>
+<p id="2641371265b080f5a736f4c752cf6489">보통 퍼블릭 서브넷은 배치된 인스턴스마다 공인(퍼블릭) IP를 갖고 인터넷 게이트웨이로 직접 통신하고, 프라이빗 서브넷은 공인 IP 없이 NAT 게이트웨이(또는 인스턴스)를 통해 인터넷 게이트웨이를 통과해 외부와 통신한다.</p>
+<pre id="2641371265b0803f9a9ec0bd2edb7222"><code data-language="Plain Text">resource &quot;aws_internet_gateway&quot; &quot;internet_gateway&quot; {
+  count = var.access_modifier == &quot;public&quot; ? 1 : 0
+  vpc_id = var.vpc_id
+  tags = {
+    Name = &quot;igw-${var.region}&quot;
+  }
+}
+
+resource &quot;aws_nat_gateway&quot; &quot;nat_gateway&quot; {
+  count = var.access_modifier == &quot;private&quot; ? 1 : 0
+  allocation_id = aws_eip.nat_ip[0].id
+  subnet_id = var.nat_subnet_id
+  tags = {
+    Name = &quot;nat-${keys(var.subnet_cidr_blocks)[0]}-public&quot;
+  }
+}
+
+resource &quot;aws_eip&quot; &quot;nat_ip&quot; {
+  count = var.access_modifier == &quot;private&quot; ? 1 : 0
+  domain = &quot;vpc&quot;
+  tags = {
+    Name = &quot;eip-${keys(var.subnet_cidr_blocks)[0]}-nat&quot;
+  }
+}
+</code></pre>
+<p id="2641371265b080e09db1c0b3e0eb3572">나는 <code>access_modifier</code>라는 변수를 두어 내가 생성하려는 서브넷이 퍼블릭인지 프라이빗인지를 구분하였다.</p>
+<p id="2641371265b080a6bd64c92cc7857d33">변수 <code>access_modifier</code>가 <code>public</code>이면 퍼블릭 서브넷을 만드는 것이기 때문에, 인터넷 게이트웨이를 생성해야할 것이고, <code>private</code>이면 NAT 게이트웨이를 생성해야할 것이다.</p>
+<p id="2641371265b0809ea72bf8f28241eed5">그리고 NAT 게이트웨이는 고정 아이피가 필요하기 때문에, EIP(Elastic IP)를 통해 고정 아이피를 부여받기 위해 <code>aws_eip</code> 리소스를 생성하고 <code>allocation_id</code>에 <code>id</code>를 담아주고, NAT 게이트웨이가 배치될 서브넷까지 지정해준다.</p>
+<p id="2641371265b08050b0bac23091d7edf5">참고로 공식 문서에서 NAT 게이트웨이를 AZ별로 하나씩 두는 것을 권장하는데, 찾아보니 속도가 빨라서라기보다는(물론 차이는 존재할 것 같으나 희미할 듯) 고가용성을 위해서라고 한다.</p>
+<p id="2641371265b08069ac52c10417acc745">하지만 여기서는 하나만 생성한다.</p>
+<p id="2641371265b0807aaab0ec7a41f170b0">그리고 <code>keys()</code> 함수로 <code>map</code>을 key의 리스트 형태로 만들어 가장 처음의 값을 가져온다.</p>
+<p id="2641371265b080418284c6050a6e6675">여기서는 <code>ap-northeast-2a</code> 가 될 것이다.</p>
+<p id="2641371265b080f7b8f5c28c0466197e">그리고 라우트 테이블을 생성해 퍼블릭 서브넷은 외부 트래픽을 인터넷 게이트웨이로, 프라이빗 서브넷은 NAT 게이트웨이로 향하게 한다.</p>
+<pre id="2641371265b08041b301edc8bd9033e0"><code data-language="Plain Text">resource &quot;aws_route_table&quot; &quot;route_table&quot; {
+  vpc_id = var.vpc_id
+  route {
+    cidr_block = &quot;0.0.0.0/0&quot;
+    gateway_id = var.access_modifier == &quot;public&quot; ? aws_internet_gateway.internet_gateway[0].id : null
+    nat_gateway_id = var.access_modifier == &quot;private&quot; ? aws_nat_gateway.nat_gateway[0].id : null
+  }
+  route {
+    cidr_block = var.vpc_cidr_block
+    gateway_id = &quot;local&quot;
+  }
+  tags = {
+    Name = &quot;rtb-${var.region}-${var.access_modifier}&quot;
+  }
+}
+
+resource &quot;aws_route_table_association&quot; &quot;route_table_association&quot; {
+  for_each = var.subnet_cidr_blocks
+  subnet_id = aws_subnet.subnet[each.key].id
+  route_table_id = aws_route_table.route_table.id
+}
+</code></pre>
+<p id="2641371265b0805f9ad7e839a49614ba">첫 번째 <code>route</code> 블록에서는 모든 트래픽을 인터넷 게이트웨이(퍼블릭), NAT 게이트웨이(프라이빗)으로 보내게끔 설정하고 두 번째 <code>route</code> 블록에서는 도착지 IP가 VPC 내부인 경우 <code>local = (서브넷 내부)</code>로 이동하게끔 설정한다.</p>
+<p id="2641371265b0803f8f5bcb85c9728a51">그리고 <code>resource &quot;aws_route_table_association&quot;</code>로 라우트 테이블과 서브넷을 연결시킨다.</p>
+<p id="2641371265b080488b9efbc66c0eb576"><strong>modules/subnet/variable.tf</strong></p>
+<pre id="2641371265b080679361e01a2046a1ff"><code data-language="Plain Text">variable &quot;vpc_id&quot; {
+  type = string
+}
+variable &quot;subnet_cidr_blocks&quot; {
+  type = map(string)
+}
+variable &quot;automatic_public_ip&quot; {
+  type = bool
+}
+variable &quot;vpc_cidr_block&quot; {
+  type = string
+}
+variable &quot;access_modifier&quot; {
+  type = string
+}
+variable &quot;nat_subnet_id&quot; {
+  type = string
+  default = null
+}
+variable &quot;region&quot; {
+  type = string
+}
+</code></pre>
+<p id="2641371265b080f28cc6c5627203ce42">루트 모듈에서 주입받을 변수들이고, NAT 게이트웨이 관련된 변수는 퍼블릭 서브넷일 경우 따로 주입하지 않기 위해 <code>default = null</code> 구문을 추가해주었다.</p>
+<p id="2641371265b080bbaacbe7d4644237ca">이제 루트 모듈에서 서브넷 모듈을 호출해보자.<br>
+<strong><a href="http://main.tf/">main.tf</a></strong></p>
+<pre id="2641371265b080f49b5af3f5ef202dfc"><code data-language="Plain Text">terraform {
+  required_providers {
+    aws = {
+      source  = &quot;hashicorp/aws&quot;
+      version = &quot;5.80.0&quot;
+    }
+  }
+}
+
+provider &quot;aws&quot; {
+  region = var.region
+}
+
+
+locals {
+  public_subnet_cidr_blocks = {
+    &quot;ap-northeast-2a&quot; = cidrsubnet(var.vpc_cidr_block, 8, 0),
+    &quot;ap-northeast-2b&quot; = cidrsubnet(var.vpc_cidr_block, 8, 1)
+  }
+  private_subnet_cidr_blocks = {
+    &quot;ap-northeast-2a&quot; = cidrsubnet(var.vpc_cidr_block, 8, 10),
+    &quot;ap-northeast-2b&quot; = cidrsubnet(var.vpc_cidr_block, 8, 11),
+    &quot;ap-northeast-2c&quot; = cidrsubnet(var.vpc_cidr_block, 8, 12)
+  }
+}
+
+module &quot;vpc&quot; {
+  source         = &quot;./vpc&quot;
+  vpc_cidr_block = var.vpc_cidr_block
+  region         = var.region
+}
+
+
+module &quot;public_subnet&quot; {
+  source              = &quot;./subnet&quot;
+  subnet_cidr_blocks  = local.public_subnet_cidr_blocks
+  vpc_id              = module.vpc.vpc_id
+  automatic_public_ip = true
+  vpc_cidr_block      = var.vpc_cidr_block
+  access_modifier     = &quot;public&quot;
+  region              = var.region
+}
+
+module &quot;private_subnet&quot; {
+  source              = &quot;./subnet&quot;
+  subnet_cidr_blocks  = local.private_subnet_cidr_blocks
+  vpc_id              = module.vpc.vpc_id
+  automatic_public_ip = false
+  vpc_cidr_block      = var.vpc_cidr_block
+  access_modifier     = &quot;private&quot;
+  nat_subnet_id       = module.public_subnet.subnet_id[keys(local.public_subnet_cidr_blocks)[0]]
+  region              = var.region
+}
+</code></pre>
+<p id="2641371265b0806f94f0de8a0bc86662"><code>locals</code> 블록이 추가되었는데, 로컬 변수를 선언하는 블록이다.</p>
+<p id="2641371265b080c1bc21d9e32ca9a423">나는 각 서브넷의 <code>cidrsubnet()</code> 함수로 CIDR 범위(value)와, AZ(key)를 선언해주었다.</p>
+<p id="2641371265b08043835ded15441b653d">그리고 <code>module &quot;public_subnet&quot;</code>와 <code>module &quot;private_subnet&quot;</code>을 선언해준다.</p>
+<p id="2641371265b080b8903ecb03c93b8587">서브넷 리소스에서 필요했던 값을 주입해주고, 프라이빗 서브넷은 NAT 관련된 값까지 주입해주었다.</p>
+<p id="2641371265b08024ac64f91943861ad2">여기서 <code>nat_subnet_id</code> 변수에는 NAT 게이트웨이가 배치될 퍼블릭 서브넷의 <code>id</code> 값이 필요하다.</p>
+<p id="2641371265b0808a8db0ed3fa71f68ad">때문에 먼저 생성되는 퍼블릭 서브넷 모듈에서 후에 생성될 프라이빗 서브넷 모듈로 데이터를 보내줘야 하는데 이 때 <code>output</code> 블록을 사용하면 된다.</p>
+<p id="2641371265b0806aadc3cf06026bca25"><strong>modules/subnet/output.tf</strong></p>
+<pre id="2641371265b080a59eb5ee8eeb884368"><code data-language="Plain Text">output &quot;subnet_id&quot; {
+  value = [for subnet in aws_subnet.subnet : subnet.id]
+}
+</code></pre>
+<p id="2641371265b080d8b1ceda42d1db105d">퍼블릭 서브넷 모듈에서 생성되는 서브넷의 <code>id</code> 값을 전부 <code>output</code>으로 내보내고, <code>nat_subnet_id = module.public_subnet.subnet_id[keys(local.public_subnet_cidr_blocks)[0]]</code> 구문으로 첫 번째 인덱스의 서브넷의 <code>id</code>를 주입해주게 된다.</p>
+<p id="2641371265b080428c41caca76d0a548">이후 <code>terraform plan</code> → <code>terraform apply</code> → <code>yes</code> 까지 진행해주면 아래 사진과 같이 퍼블릭 서브넷 2, 프라이빗 서브넷 3, 인터넷 게이트웨이, NAT 게이트웨이, 라우트 테이블까지 생성된다.</p>
+<p id="2641371265b080c0be57fb5b6f2d4558"><strong>서브넷</strong></p>
+<figure id="2641371265b080d4854bca6a922d2721"><img src="../../media/aws-terraform-26413712-65b0-80d4-854b-ca6a922d2721.png" alt="" loading="lazy"></figure>
+<p id="2641371265b080c4a7b2d67767dbba1f"><strong>인터넷 게이트웨이</strong></p>
+<figure id="2641371265b080efad78dbb1deb23c6e"><img src="../../media/aws-terraform-26413712-65b0-80ef-ad78-dbb1deb23c6e.png" alt="" loading="lazy"></figure>
+<p id="2641371265b08091b76dc80e4edfd586"><strong>NAT 게이트웨이</strong></p>
+<figure id="2641371265b08048a21ec453be4f155a"><img src="../../media/aws-terraform-26413712-65b0-8048-a21e-c453be4f155a.png" alt="" loading="lazy"></figure>
+<p id="2641371265b0804bb4fff23c7c16cc83"><strong>라우트 테이블</strong></p>
+<figure id="2641371265b08021baa0df20b093c32a"><img src="../../media/aws-terraform-26413712-65b0-8021-baa0-df20b093c32a.png" alt="" loading="lazy"></figure>
+<p id="2641371265b0809d977bc68f8bb27260">그리고 VPC 리소스 맵을 통해 서브넷과 게이트웨이간 경로를 확인한 결과는 아래와 같다.</p>
+<figure id="2641371265b08039ad92c54e59ead839"><img src="../../media/aws-terraform-26413712-65b0-8039-ad92-c54e59ead839.png" alt="" loading="lazy"></figure>
+<figure id="2641371265b080289e6de1d4eeb275cf"><img src="../../media/aws-terraform-26413712-65b0-8028-9e6d-e1d4eeb275cf.png" alt="" loading="lazy"></figure>
+<p id="2641371265b080328a8ae224dff526d3">퍼블릭 서브넷은 인터넷 게이트웨이로, 프라이빗 서브넷은 NAT 게이트웨이로 잘 연결되었다.</p>
+<p id="2641371265b080c5a69fd362a7976804">지금까지 완성된 설계도는 이렇다.</p>
+<figure id="2641371265b0803b93fddbb23883aad9"><img src="../../media/aws-terraform-26413712-65b0-803b-93fd-dbb23883aad9.png" alt="" loading="lazy"></figure>
+<h3 id="2641371265b0807c8368c468f3fd7747">마치며</h3>
+
+<p id="2641371265b0802e9665feedd5f50c48">이처럼 서브넷 리소스를 모듈화해 하나의 서브넷 모듈로 두 종류의 서브넷을 생성해볼 수 있었다.</p>
+<p id="2641371265b0803a8748edc5b8d85767">더 세분화시킬 점은 있지만, 이번 글에서는 결국 반복되는 <code>resource</code> 블록을 줄이고 필요한 설정들(NAT, IGW, Route TABLE)을 하나의 모듈로 만들어 추상화할 수 있었다는 점에 주목하면 좋을 듯 싶다.</p>
+<p id="2641371265b080909efcf67f59931def">물론 나는 resource 블록으로 직접 퍼블릭, 프라이빗 서브넷 추가하는게 더 좋은데요?라는 생각이 들면 그렇게 해도 된다.</p>
+<p id="2641371265b08033b036e9a7e9a9786e">남들이 자주 사용하는 구조라고 해도 결국 나에게 맞는 구조를 찾고 적용해야 하기에 항상 정답은 없고 장단점이 존재하는 선택의 차이라고 보면 좋다.<br>
+(단지, 남들이 자주 사용하는 구조가 나에게도 맞는 구조가 될 가능성이 높다는 점...)</p>
+<p id="2641371265b080048fddfc62efe1f1f7">다음 글에서는 배스천 호스트로 사용할 EC2 인스턴스까지 생성하고 EKS 클러스터를 만들어 파드까지 배포해볼 것이다.</p>
+
+<h2 id="2641371265b080ca9927fb0413ba8eed">Part 2.</h2>
+
+<h3 id="2641371265b080748865fd348d619949">시작하며</h3>
+
+<p id="2641371265b08038a909fc42dda15f5b">이번 글에서는 Terraform으로 EC2 인스턴스(Bastion), EKS 클러스터, RDS 클러스터까지 생성해보자.</p>
+<h3 id="2641371265b080129073ef398e4f7d8f">설계도</h3>
+
+<p id="2641371265b080f1bf0ef6c20a4a0b75">이번 글에서 완성할 설계도는 이렇다.</p>
+<figure id="2641371265b08097bb69e159824b6127"><img src="../../media/aws-terraform-26413712-65b0-8097-bb69-e159824b6127.png" alt="" loading="lazy"></figure>
+<h3 id="2641371265b0800f922fffff3e0a036c">EC2 모듈</h3>
+
+<p id="2641371265b080b3b561e33c4784bab1">VPC, Subnet을 모듈화하여 생성하였듯이 EC2 리소스도 모듈화해보자.</p>
+<p id="2641371265b0803dbfa2ffd79479bc6d">핵심은 재사용성을 생각해서 구성해야 하며 이번에 생성하고자 하는 인스턴스는 배스천 호스트로 사용할 인스턴스이지만 다른 용도의 인스턴스여도 같은 모듈을 사용해 생성할 수 있어야 할 것이다.</p>
+<p id="2641371265b080c08006e65e6e7a2171">아래와 같이 <code>main.tf</code>를 작성한다.</p>
+<p id="2641371265b080be8d9feb9e97ebc6e7"><strong>modules/ec2/main.tf</strong></p>
+<pre id="2641371265b080c5a5ebd2fb16a248c7"><code data-language="Plain Text">data &quot;aws_ami&quot; &quot;amazon_linux_2023_latest&quot; {
+  most_recent = true
+  filter {
+    name = &quot;name&quot;
+    values = [&quot;al2023-ami-*&quot;]
+  }
+  filter {
+    name = &quot;virtualization-type&quot;
+    values = [&quot;hvm&quot;]
+  }
+  filter {
+    name = &quot;architecture&quot;
+    values = [ &quot;x86_64&quot; ]
+  }
+  owners = [ &quot;amazon&quot; ]
+}
+
+data &quot;aws_subnet&quot; &quot;ec2_subnet&quot; {
+  id = var.subnet_id
+}
+
+resource &quot;aws_key_pair&quot; &quot;ec2_key_pair&quot; {
+  key_name = &quot;ec2-key-pair&quot;
+  public_key = var.public_key
+}
+
+resource &quot;aws_instance&quot; &quot;ec2_instance&quot; {
+  ami = data.aws_ami.amazon_linux_2023_latest.id
+  instance_type = var.instance_type
+  subnet_id = var.subnet_id
+  key_name = aws_key_pair.ec2_key_pair.key_name
+  vpc_security_group_ids = [ aws_security_group.ec2_security_group.id ]
+  tags = {
+    Name = &quot;ec2-${data.aws_subnet.ec2_subnet.availability_zone}-${var.instance_name_suffix}&quot;
+  }
+  depends_on = [ aws_security_group.ec2_security_group ]
+}
+
+resource &quot;aws_security_group&quot; &quot;ec2_security_group&quot; {
+  vpc_id = var.vpc_id
+  name = &quot;sgr-ec2-${data.aws_subnet.ec2_subnet.availability_zone}-${var.instance_name_suffix}&quot;
+}
+resource &quot;aws_vpc_security_group_ingress_rule&quot; &quot;allow_ssh&quot; {
+  security_group_id = aws_security_group.ec2_security_group.id
+  cidr_ipv4 = &quot;0.0.0.0/0&quot;
+  from_port = 22
+  ip_protocol = &quot;tcp&quot;
+  to_port = 22
+}
+resource &quot;aws_vpc_security_group_egress_rule&quot; &quot;allow_all&quot; {
+  security_group_id = aws_security_group.ec2_security_group.id
+  cidr_ipv4 = &quot;0.0.0.0/0&quot;
+  ip_protocol = -1
+}
+</code></pre>
+<p id="2641371265b0809c91afc15c1fedc398">먼저 최상단 <code>data</code> 블록은 Terraform으로 생성 및 유지 관리하지 않는 리소스의 정보를 가져오는 블록이다.</p>
+<p id="2641371265b080dd930bf2d66ad866c1">AWS에 이미 존재하는 <code>&quot;aws_ami&quot;</code> 리소스를 가져와 EC2 인스턴스를 생성하기 위함이며, 이번에 사용할 AMI는 아마존 리눅스 2023 중 가장 최신 버전이다.</p>
+<p id="2641371265b0800eb79bf201098393a2">그 후 인스턴스가 배치될 서브넷의 <code>id</code>를 받고 해당 서브넷의 AZ까지 data 블록으로 가져온다.</p>
+<p id="2641371265b080c0aeeef5bf66631b6a">그리고 EC2 인스턴스에 SSH 연결을 위한 SSH 퍼블릭 키를 외부에서 주입받는다.</p>
+<p id="2641371265b080fc89d2f0660bcf990f"><code>resource &quot;aws_instance&quot;</code> 블록으로 EC2 인스턴스의 세부 항목들을 정의한다.</p>
+<p id="2641371265b0802293e2f7f9fc69baa1"><code>ami</code>는 위에서 <code>data</code> 블록으로 가져온 이미지의 <code>id</code>를 넣고 인스턴스 유형, 서브넷, SSH 키, 보안 그룹, 태그까지 정의한다.</p>
+<p id="2641371265b0804ca436dae88599b297"><code>depends_on</code> 은 리소스의 의존성, 즉 생성/삭제 순서를 직접 정의하는 것인데 기본적으로 Terraform은 리소스 간의 생성 의존도를 필요에 따라 어느 정도 순서대로 생성하나 간혹 직접 명시를 해줘야 할 필요가 있다.</p>
+<p id="2641371265b08067aee1d91900866f9b">여기서 명시한 이유는 추후 <code>terraform destroy</code>로 생성한 리소스들을 제거할 때, <code>depends_on</code>으로 정의한 보안 그룹을 먼저 지워주지 않으면, EC2 인스턴스보다 보안 그룹을 먼저 제거하게 되는데 EC2 인스턴스가 보안 그룹을 사용 중이라 삭제되지 못하게 된다.</p>
+<p id="2641371265b08047ac33c71413dd68a4"><strong>depends_on이 없는 terraform destroy</strong></p>
+<figure id="2641371265b0800b8c33f912ed1eed20"><img src="../../media/aws-terraform-26413712-65b0-800b-8c33-f912ed1eed20.png" alt="" loading="lazy"></figure>
+<blockquote id="2641371265b080d5aa35d675cd5b8296">보안 그룹을 삭제하려하나 EC2 인스턴스가 아직 지워지지 않고 사용 중이라 삭제 상태에 갇힘.</blockquote>
+<p id="2641371265b0806284d9e5f87680d40f"><strong>depends_on이 있는 terraform destroy</strong></p>
+<figure id="2641371265b0805395e6da327b8360fa"><img src="../../media/aws-terraform-26413712-65b0-8053-95e6-da327b8360fa.png" alt="" loading="lazy"></figure>
+<blockquote id="2641371265b0807c9fa5e131af5be5a2">EC2 인스턴스가 먼저 삭제된 후 보안 그룹 삭제</blockquote>
+<p id="2641371265b0808e8dcfe0db68f01f62">그리고 <code>resource &quot;aws_security_group&quot;</code>, <code>resource &quot;aws_security_group_ingress_rule&quot;</code>, <code>&quot;aws_security_group_egress_rule&quot;</code>로 SSH 연결을 허용하는 보안 그룹을 정의해준다.</p>
+<p id="2641371265b080ea88fbc16b58a75999"><code>main.tf</code>에 사용된 변수들을 정의하는 <code>variable.tf</code>는 아래와 같다.</p>
+<p id="2641371265b080418ffce910df0b8ce8"><strong>modules/ec2/variable.tf</strong></p>
+<pre id="2641371265b0805294e8fcc84b210824"><code data-language="Plain Text">variable &quot;public_key&quot; {
+  type = string
+}
+variable &quot;instance_type&quot; {
+  type = string
+}
+variable &quot;subnet_id&quot; {
+  type = string
+}
+variable &quot;vpc_id&quot; {
+  type = string
+}
+variable &quot;instance_name_suffix&quot; {
+  type = string
+}
+</code></pre>
+<p id="2641371265b080f09520c087094c8285">그 후 루트 모듈의 <code>main.tf</code>에서 EC2 모듈을 호출한다.<br>
+<strong><a href="http://main.tf/">main.tf</a></strong></p>
+<pre id="2641371265b0802c9661c99275869e57"><code data-language="Plain Text">...
+module &quot;ec2_bastion&quot; {
+  source               = &quot;./modules/ec2&quot;
+  instance_type        = &quot;t2.micro&quot;
+  subnet_id            = module.public_subnet.subnet_id[keys(local.public_subnet_cidr_blocks)[0]]
+  public_key           = var.public_key
+  vpc_id               = module.vpc.vpc_id
+  instance_name_suffix = &quot;bastion&quot;
+}
+...
+</code></pre>
+<p id="2641371265b08047b950dbf22f363e34"><a href="http://variable.tf/">variable.tf</a> 파일에 public_key 변수를 정의하고 <code>terraform.tfvars</code> 파일에 자신의 SSH 공개키를 주입해준다.</p>
+<p id="2641371265b080839b36f64fe231f996"><strong><a href="http://variable.tf/">variable.tf</a></strong></p>
+<pre id="2641371265b080999966f8885337d1c3"><code data-language="Plain Text">...
+variable &quot;public_key&quot; {
+  type = string
+}
+...
+</code></pre>
+<p id="2641371265b080e38760f36fe7f20ec8"><strong>terraform.tfvars</strong></p>
+<pre id="2641371265b080ea820af4061206f837"><code data-language="Plain Text">...
+public_key=&quot;ssh-rsa XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&quot;
+...
+</code></pre>
+<p id="2641371265b0804a928edf91b1cff2a9"><code>terraform init</code> → <code>terrafomr apply</code> → <code>yes</code> 하면 EC2 인스턴스가 생성되고 해당 인스턴스에 SSH 연결을 시도하면 아래와 같이 연결된다.</p>
+<figure id="2641371265b080debc6bdcc642891c8b"><img src="../../media/aws-terraform-26413712-65b0-80de-bc6b-dcc642891c8b.png" alt="" loading="lazy"></figure>
+<blockquote id="2641371265b080be94bad1b6e2028391">실습 후 바로 삭제할 인스턴스라 IP를 가리지 않았지만, 평소에는 IP가 노출되지 않게 주의해야 한다.</blockquote>
+<h3 id="2641371265b0805cafacf41f0734d0b9">EKS 모듈</h3>
+
+<p id="2641371265b0805da23ad1a16f6d9f14">EKS 리소스는 생성에 필요한 인자가 많아 고려해야 할 점도 많기 때문에 아래 문서를 꼭 참고해 필요한 인자가 무엇인지 파악해야 한다.</p>
+<ul>
+<li id="2641371265b0809f83adef22e05f8bae"><a href="https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/eks_cluster">https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/eks_cluster</a></li>
+</ul>
+<p id="2641371265b08052b5b3f5830211b60b">바로 <code>main.tf</code>를 살펴보자.</p>
+<p id="2641371265b080e58b6fea2218018de4"><strong>modules/eks/main.tf</strong></p>
+<pre id="2641371265b080d88634da7fe0c64e66"><code data-language="Plain Text">resource &quot;aws_eks_cluster&quot; &quot;eks_cluster&quot; {
+  name = var.cluster_name
+  role_arn = aws_iam_role.eks_cluster.arn
+  vpc_config {
+    subnet_ids = var.subnet_list
+    security_group_ids = [ aws_security_group.eks_cluster_security_group.id ]
+    endpoint_private_access = var.endpoint_private_access
+    endpoint_public_access = var.endpoint_public_access
+  }
+  access_config {
+    authentication_mode = &quot;API&quot;
+  }
+}
+
+resource &quot;aws_eks_node_group&quot; &quot;eks_node_group&quot; {
+  cluster_name = aws_eks_cluster.eks_cluster.name
+  node_group_name = var.node_group_name
+  node_role_arn = aws_iam_role.eks_node_group.arn
+  subnet_ids = var.subnet_list
+  capacity_type = &quot;ON_DEMAND&quot;
+  scaling_config {
+    desired_size = var.scaling_desired_size
+    max_size = var.scaling_max_size
+    min_size = var.scaling_min_size
+  }
+  instance_types = [ var.node_group_instance_type ]
+  depends_on = [ aws_iam_role.eks_node_group ]
+}
+
+data &quot;aws_iam_policy_document&quot; &quot;eks_assume_role&quot; {
+  statement {
+    effect = &quot;Allow&quot;
+
+    principals {
+      type        = &quot;Service&quot;
+      identifiers = [&quot;eks.amazonaws.com&quot;]
+    }
+
+    actions = [&quot;sts:AssumeRole&quot;]
+  }
+}
+
+resource &quot;aws_iam_role&quot; &quot;eks_cluster&quot; {
+  name = &quot;eks-cluster-role&quot;
+  assume_role_policy = jsonencode({
+    Version = &quot;2012-10-17&quot;
+    Statement = [
+      {
+        Action = [
+          &quot;sts:AssumeRole&quot;,
+          &quot;sts:TagSession&quot;
+        ]
+        Effect = &quot;Allow&quot;
+        Principal = {
+          Service = &quot;eks.amazonaws.com&quot;
+        }
+      },
+    ]
+  })
+}
+
+resource &quot;aws_iam_role_policy_attachment&quot; &quot;eks_cluster_AmazonEKSClusterPolicy&quot; {
+  policy_arn = &quot;arn:aws:iam::aws:policy/AmazonEKSClusterPolicy&quot;
+  role       = aws_iam_role.eks_cluster.name
+}
+
+resource &quot;aws_iam_role_policy_attachment&quot; &quot;eks_cluster_AmazonEKSVPCResourceController&quot; {
+  policy_arn = &quot;arn:aws:iam::aws:policy/AmazonEKSVPCResourceController&quot;
+  role       = aws_iam_role.eks_cluster.name
+}
+
+resource &quot;aws_security_group&quot; &quot;eks_cluster_security_group&quot; {
+  name = &quot;sgr-eks-${var.region}-cluster&quot;
+  vpc_id = var.vpc_id
+}
+
+resource &quot;aws_vpc_security_group_ingress_rule&quot; &quot;allow_https_from_bastion&quot; {
+  security_group_id = aws_security_group.eks_cluster_security_group.id
+  cidr_ipv4 = &quot;${var.bastion_ip}/32&quot;
+  from_port = 443
+  to_port = 443
+  ip_protocol = &quot;tcp&quot;
+}
+
+resource &quot;aws_iam_role&quot; &quot;eks_node_group&quot; {
+  name = &quot;eks-node-group-role&quot;
+
+  assume_role_policy = jsonencode({
+    Statement = [{
+      Action = &quot;sts:AssumeRole&quot;
+      Effect = &quot;Allow&quot;
+      Principal = {
+        Service = &quot;ec2.amazonaws.com&quot;
+      }
+    }]
+    Version = &quot;2012-10-17&quot;
+  })
+}
+
+resource &quot;aws_iam_role_policy_attachment&quot; &quot;eks_node_group_AmazonEKSWorkerNodePolicy&quot; {
+  policy_arn = &quot;arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy&quot;
+  role       = aws_iam_role.eks_node_group.name
+}
+
+resource &quot;aws_iam_role_policy_attachment&quot; &quot;eks_node_group_AmazonEKS_CNI_Policy&quot; {
+  policy_arn = &quot;arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy&quot;
+  role       = aws_iam_role.eks_node_group.name
+}
+
+resource &quot;aws_iam_role_policy_attachment&quot; &quot;eks_node_group_AmazonEC2ContainerRegistryReadOnly&quot; {
+  policy_arn = &quot;arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly&quot;
+  role       = aws_iam_role.eks_node_group.name
+}
+</code></pre>
+<p id="2641371265b080b1b68bdbaa57ef897a">먼저 <code>aws_eks_cluster</code>와 <code>aws_node_group</code> 두 리소스를 생성해야 한다. <code>aws_eks_cluster</code>는 Kubernetes API 엔드포인트를 갖는 관리형 컨트롤 플레인을 생성하고, <code>aws_node_group</code>는 실제로 사용자가 생성하는 Pod가 배치되는 워커 노드(EC2 인스턴스)를 정의한다.</p>
+<p id="2641371265b08063b900d64f48db0ac7"><code>resource &quot;aws_eks_cluster&quot;</code> 블록에선 클러스터 이름, IAM Assume Role, 컨트롤 플레인이 배치될 서브넷과 보안 그룹을 정의하고 <code>endpoint_private_access, endpoint_public_access</code>로 API 엔드포인트를 퍼블릭으로 생성할지 프라이빗으로 생성할지를 결정한다.</p>
+<p id="2641371265b08068ab23f6f875511c16">우리는 배스천 호스트에서 <code>kubectl</code> 명령어로 Kubernetes API와 통신할 것이기 때문에 프라이빗으로 생성한다.</p>
+<p id="2641371265b080209656c9decc974387">만약 VPC 외부에서(= 로컬에서) <code>kubectl</code>로 통신하고 싶다면 퍼블릭 엔드포인트를 생성해야 한다.</p>
+<p id="2641371265b08024b441d62187589137">그리고 EKS 접근 권한에 대한 인증 모드를 API로 설정한다.</p>
+<p id="2641371265b080569e06e2b64e6c4bc4"><code>resource &quot;aws_eks_node_group&quot;</code> 블록에서는 소속될 클러스터 이름, 노드 그룹 이름, 노드 그룹의 IAM Assume Role, 서브넷, 온디맨드/스팟 여부, 노드의 최대/최소 수, 인스턴스 유형을 정의하고 전부 루트 모듈에서 주입시키기 위해 변수로 입력받는다.(왜? 모듈화 = 재사용성)</p>
+<p id="2641371265b0803e8ed4e9004ef23d19">그리고 아래는 <code>aws_eks_cluster</code>와 <code>aws_eks_node_group</code>에 필요한 Assume Role을 생성하도록 <code>aws_iam_role, aws_iam_policy_document, aws_iam_role_policy_attachment</code> 리소스를 공식 문서에 나온대로 정의해준다.</p>
+<p id="2641371265b080c0865dd5382d78936d">그리고 배스천 호스트만 컨트롤 플레인의 Kubernetes API에 통신이 가능하게끔 보안 그룹을 설정해준다.</p>
+<pre id="2641371265b080769591d2d04775aa19"><code data-language="Plain Text">cidr_ipv4 = &quot;${var.bastion_ip}/32&quot;
+  from_port = 443
+  to_port = 443
+</code></pre>
+<p id="2641371265b08011b318c356896a82a3">EC2 모듈에서 생성한 배스천 호스트의 프라이빗 IP가 필요하므로 EC2 모듈의 <code>output.tf</code>를 작성해준다.</p>
+<p id="2641371265b080828402fb3784b65857"><strong>modules/ec2/output.tf</strong></p>
+<pre id="2641371265b080fab909cb7f7f2b37de"><code data-language="Plain Text">output &quot;private_ip&quot; {
+  value = aws_instance.ec2_instance.private_ip
+}
+</code></pre>
+<p id="2641371265b080bfa778e39d04a471da">그리고 EKS 모듈의 <code>variable.tf</code>를 아래와 같이 정의해준다.</p>
+<pre id="2641371265b080cebaa3f12c2e734481"><code data-language="Plain Text">variable &quot;cluster_name&quot; {
+  type = string
+}
+variable &quot;subnet_list&quot; {
+  type = list(string)
+}
+variable &quot;bastion_ip&quot; {
+  type = string
+}
+variable &quot;node_group_instance_type&quot; {
+  type = string
+}
+variable &quot;scaling_desired_size&quot; {
+  type = string
+}
+variable &quot;scaling_max_size&quot; {
+  type = string
+}
+variable &quot;scaling_min_size&quot; {
+  type = string
+}
+variable &quot;node_group_name&quot; {
+  type = string
+}
+variable &quot;vpc_id&quot; {
+  type = string
+}
+variable &quot;endpoint_private_access&quot; {
+  type = bool
+}
+variable &quot;endpoint_public_access&quot; {
+  type = bool
+}
+variable &quot;region&quot; {
+  type = string
+}
+</code></pre>
+<p id="2641371265b0809b9bb3fd1614c32f6a">최종적으로 루트 모듈에서 EKS 모듈을 호출해 EKS 클러스터와 워커 노드 그룹을 생성해준다.</p>
+<pre id="2641371265b080d389d8d7f167a87b87"><code data-language="Plain Text">...
+module &quot;eks_cluster&quot; {
+  source                   = &quot;./modules/eks&quot;
+  cluster_name             = &quot;eks-cluster-ap-northeast-2&quot;
+  subnet_list              = values(module.private_subnet.subnet_id)
+  bastion_ip               = module.ec2_bastion.private_ip
+  node_group_name          = &quot;eks-node-group-t3-medium&quot;
+  node_group_instance_type = &quot;t3.medium&quot;
+  scaling_desired_size     = 2
+  scaling_max_size         = 3
+  scaling_min_size         = 2
+  vpc_id                   = module.vpc.vpc_id
+  region                   = var.region
+ endpoint_private_access  = true
+  endpoint_public_access   = false
+}
+...
+</code></pre>
+<p id="2641371265b0800283d4cc9b7ca978da">아래와 같이 EKS 클러스터가 생성된다.</p>
+<figure id="2641371265b08092a172ea87688776f9"><img src="../../media/aws-terraform-26413712-65b0-8092-a172-ea87688776f9.png" alt="" loading="lazy"></figure>
+<figure id="2641371265b080778e25c9942943247e"><img src="../../media/aws-terraform-26413712-65b0-8077-8e25-c9942943247e.png" alt="" loading="lazy"></figure>
+<h3 id="2641371265b08069a33bef0ae5c2ce19">RDS 모듈</h3>
+
+<p id="2641371265b08032a2afdd42aa54e960">다음은 RDS 모듈을 만들어보자.</p>
+<p id="2641371265b080008864f10d84ae15a6">Aurora를 사용하거나 Multi AZ Cluster를 사용하려면 <code>aws_rds_cluster</code> 리소스를 만들어야 한다.</p>
+<p id="2641371265b08031a94ac2e30a098fc6">우리는 Aurora for MySQL을 사용할 것이기 때문에 아래와 같이 작성해준다.</p>
+<p id="2641371265b080749779c33f33ae7faf"><strong>modules/rds/main.tf</strong></p>
+<pre id="2641371265b080bea507cfcf291f79c7"><code data-language="Plain Text">resource &quot;aws_rds_cluster&quot; &quot;rds_cluster&quot; {
+  cluster_identifier = var.cluster_identifier
+  engine = var.engine
+  engine_version = var.engine_version
+  availability_zones = var.availability_zones
+  db_subnet_group_name = aws_db_subnet_group.rds_subnet_group.name
+  master_username = var.master_username
+  master_password = var.master_password
+  vpc_security_group_ids = [aws_security_group.rds_security_group.id]
+  tags = {
+    Name = &quot;${var.cluster_identifier}&quot;
+  }
+  skip_final_snapshot = true
+}
+
+resource &quot;aws_rds_cluster_instance&quot; &quot;rds_cluster_instance&quot; {
+  count = 2
+  identifier = &quot;${aws_rds_cluster.rds_cluster.cluster_identifier}-instance-${count.index}&quot;
+  cluster_identifier = aws_rds_cluster.rds_cluster.id
+  engine = aws_rds_cluster.rds_cluster.engine
+  engine_version = aws_rds_cluster.rds_cluster.engine_version
+  instance_class = var.instance_class
+  db_subnet_group_name = aws_rds_cluster.rds_cluster.db_subnet_group_name
+  tags = {
+    Name = &quot;${aws_rds_cluster.rds_cluster.cluster_identifier}-instance-${count.index}&quot;
+  }
+}
+
+resource &quot;aws_db_subnet_group&quot; &quot;rds_subnet_group&quot; {
+  name = &quot;rds-subnet-group-ap-northeast-2&quot;
+  subnet_ids = var.subnet_ids
+  tags = {
+    Name = &quot;rds-subnet-group-ap-northeast-2&quot;
+  }
+}
+
+resource &quot;aws_security_group&quot; &quot;rds_security_group&quot; {
+  vpc_id = var.vpc_id
+  name = &quot;sgr-rds-ap-northeast-2&quot;
+}
+
+resource &quot;aws_vpc_security_group_ingress_rule&quot; &quot;allow_mysql_from_eks&quot; {
+  count = length(var.eks_subnet_cidr_block)
+  security_group_id = aws_security_group.rds_security_group.id
+  cidr_ipv4 = element(var.eks_subnet_cidr_block,count.index)
+  from_port = 3306
+  ip_protocol = &quot;tcp&quot;
+  to_port = 3306
+}
+
+resource &quot;aws_vpc_security_group_ingress_rule&quot; &quot;allow_mysql_from_bastion&quot; {
+  security_group_id = aws_security_group.rds_security_group.id
+  cidr_ipv4 = &quot;${var.bastion_private_ip}/32&quot;
+  from_port = 3306
+  ip_protocol = &quot;tcp&quot;
+  to_port = 3306
+}
+</code></pre>
+<p id="2641371265b080b4af50eacf6570f393">최상단 두 리소스 블록을 제외하고는 서브넷, 보안 그룹이므로 생략하고, <code>&quot;aws_rds_cluster&quot;</code> 블록에서는 RDS 클러스터 단위의 클러스터명, DB 엔진, AZ, 서브넷, 보안 그룹, 슈퍼유저 계정을 정의해준다.</p>
+<p id="2641371265b080ff9842fe7ee6555c3b">그리고 <code>&quot;aws_rds_cluster_instance&quot;</code> 블록에서 실제 DB 인스턴스의 수, 이름, 엔진, 인스턴스 유형, 서브넷을 정의해준다.</p>
+<p id="2641371265b080779274caf7f8271139">그리고 루트 모듈의 <strong><a href="http://main.tf/">main.tf</a></strong>에 다음과 같이 RDS 모듈을 호출한다.</p>
+<pre id="2641371265b0809195bbf7abc696d24c"><code data-language="Plain Text">...
+module &quot;rds_cluster&quot; {
+  source                = &quot;./modules/rds&quot;
+  vpc_id                = module.vpc.vpc_id
+  subnet_ids            = [module.private_subnet.subnet_id[&quot;ap-northeast-2b&quot;], module.private_subnet.subnet_id[&quot;ap-northeast-2c&quot;]]
+  availability_zones    = [&quot;ap-northeast-2a&quot;, &quot;ap-northeast-2b&quot;, &quot;ap-northeast-2c&quot;]
+  cluster_identifier = &quot;rds-cluster-ap-northeast-2&quot;
+  engine                = &quot;aurora-mysql&quot;
+  engine_version        = &quot;5.7.mysql_aurora.2.11.2&quot;
+  master_password       = &quot;dgyoon1!&quot;
+  master_username       = &quot;dgyoon&quot;
+  eks_subnet_cidr_block = values(module.private_subnet.cidr_block)
+  bastion_private_ip    = module.ec2_bastion.bastion_private_ip
+}
+...
+</code></pre>
+<p id="2641371265b080ce8be8c1467ce5f6a5">역시 <code>terraform init</code> → <code>terraform apply</code> → <code>yes</code> 하면 다음과 같이 RDS 클러스터와 인스턴스가 생성된다.</p>
+<figure id="2641371265b08015bfbbf760ab7e27a2"><img src="../../media/aws-terraform-26413712-65b0-8015-bfbb-f760ab7e27a2.png" alt="" loading="lazy"></figure>
+<h3 id="2641371265b08083a06df107b66d2891">마치며</h3>
+
+<p id="2641371265b080578ec4cfd781fd2a28">이번 글에서는 EC2, EKS, RDS를 모듈화하였고 배스천 호스트와 EKS 클러스터, RDS 클러스터를 생성해보았다.</p>
+<p id="2641371265b0805590d3f8aee9394b9b">다음 글에서는 EKS에 ArgoCD를 배포하고 RDS 클러스터와 통신하는 Application 서버를 배포해볼 것이고, CloudFront와 S3를 이용해 SPA 웹 프로젝트를 호스팅하는 것까지 작성해볼 것이다.</p>
+
+<h2 id="2641371265b080c98380cfa00361032d">Part 3.</h2>
+
+<h3 id="2641371265b0801aaa4be5721b49a33e">시작하며</h3>
+
+<p id="2641371265b080febbe8c8e0dc72797f">저번 글에서는 EC2, EKS, RDS까지 만들어보았으니 이번엔 웹, 애플리케이션을 배포해볼 차례이다.</p>
+<p id="2641371265b08014a305c3ac013ffc57">아래 링크에서 RDS DB와 연결돼 EKS에 배포될 Spring Boot Sample APP과 CloudFront + S3로 정적 웹 호스팅할 VueJS Sample Project를 받았다.</p>
+<ul>
+<li id="2641371265b0806fb28dcad50e0f5402"><a href="https://spring.io/guides/gs/accessing-data-mysql">https://spring.io/guides/gs/accessing-data-mysql</a></li>
+<li id="2641371265b080eda08fc1f867cc37c3"><a href="https://vuejs.org/guide/quick-start">https://vuejs.org/guide/quick-start</a></li>
+</ul>
+<h3 id="2641371265b0806594cbe3656e5b8611">kubectl, eksctl, helm</h3>
+
+<p id="2641371265b08011bdd5ed09848fb023">저번 시간에 생성한 EC2 배스천 호스트에 <code>kubectl, eksctl, helm</code> 명령어를 받아야 한다.</p>
+<p id="2641371265b080e5b216ef74e16440cf"><code>kubectl</code>은 Kubernetes API와 통신 가능한 명령어 도구이고, eksctl은 EKS 생성, 관리에 관한 도구, <code>helm</code>은 쿠버네티스 네이티브 패키지 매니저라고 생각하면 된다.</p>
+<p id="2641371265b080ddbbc0c947ed15c7e7">아래 링크를 통해 모두 설치해주자.</p>
+<ul>
+<li id="2641371265b0804392e2fc8b9c3acd4f"><a href="https://docs.aws.amazon.com/ko_kr/eks/latest/userguide/install-kubectl.html#kubectl-install-update">https://docs.aws.amazon.com/ko_kr/eks/latest/userguide/install-kubectl.html#kubectl-install-update</a></li>
+<li id="2641371265b0805fb5fbff8544ec4282"><a href="https://helm.sh/docs/intro/install">https://helm.sh/docs/intro/install</a></li>
+<li id="2641371265b08086b9a2d1e46e35b4ec"><a href="https://eksctl.io/installation/">https://eksctl.io/installation/</a></li>
+</ul>
+<p id="2641371265b0805b8bb9dbb1987be17b"><code>kubectl</code> 명령어를 설치했다면 아래의 명령어로 EKS Kubernetes API와의 통신 정보를 Kubeconfig 파일로 가져오자.</p>
+<p id="2641371265b08092ab42d1ba78d70f94"><code>aws eks update-kubeconfig --region ap-northeast-2 --name eks-cluster-ap-northeast-2-app</code></p>
+<p id="2641371265b080f7b658f947c2fc9a1a">해당 config 파일은 홈 디렉토리의 <code>.kube/config</code>로 저장된다.</p>
+<p id="2641371265b080ebaa75e6930426ebed">config 파일을 저장했으면 <code>kubectl get po -A</code>을 입력해 정상적으로 통신이 되는지를 확인해보자.</p>
+<figure id="2641371265b080f19527e372a55977b8"><img src="../../media/aws-terraform-26413712-65b0-80f1-9527-e372a55977b8.png" alt="" loading="lazy"></figure>
+<h3 id="2641371265b080089d84d4e391e34814">ArgoCD</h3>
+
+<p id="2641371265b080e58982d8e97da1f441">EKS에 애플리케이션을 배포할 방법으로 ArgoCD을 사용해보자.</p>
+<p id="2641371265b08054a8dee492b75810e9"><a href="https://argo-cd.readthedocs.io/en/stable/">ArgoCD</a>란 Gitops 패턴을 구현한 Continuous Deployment 도구이며, 쉽게 생각하여 깃으로 쿠버네티스에 배포되는 모든 리소스, 오브젝트를 관리한다고 생각하면 된다.</p>
+<p id="2641371265b0805eb560dcb3377fed03">ArgoCD는 CNCF Graduated Project로 사용성과 안정성을 검증받아 쿠버네티스를 사용하는 많은 회사에서 사용하고 있는 오픈 소스 솔루션이다.</p>
+<p id="2641371265b080228826c94610ab0c38">공식 문서에 나와있는 대로 배포하자.</p>
+<pre id="2641371265b080c68019c74a658f0580"><code data-language="Plain Text">kubectl create namespace argocd
+kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml</code></pre>
+<figure id="2641371265b080939545f94ec14d2ba8"><img src="../../media/aws-terraform-26413712-65b0-8093-9545-f94ec14d2ba8.png" alt="" loading="lazy"></figure>
+<p id="2641371265b080ea8f28d6327b613aa6">배포가 다 되었다면</p>
+<pre id="2641371265b080769a95d39562f73d34"><code data-language="Plain Text">kubectl get po -n argocd</code></pre>
+<p id="2641371265b080b0b5a2e789a2d478b5">을 입력해 정상적으로 파드가 실행되고 있는지 확인하자.</p>
+<figure id="2641371265b0805db303dc81f4820c3e"><img src="../../media/aws-terraform-26413712-65b0-805d-b303-dc81f4820c3e.png" alt="" loading="lazy"></figure>
+<p id="2641371265b080a3ab1ff4c7523ecf95">정상적으로 실행되는 것을 확인했다면 이제 ArgoCD 웹으로 접속할텐데 그러기 위해서는 몇 가지 단계를 거쳐야 한다.</p>
+<ol>
+<li id="2641371265b080caad96dc229cfe4f7c">Service Type : LoadBalancer? Ingress?</li>
+</ol>
+<ul>
+<li id="2641371265b080b5afcadd6dbbe5a35a">서비스 유형을 로드 밸런서로 생성해 외부에 오픈할지, 인그레스를 사용할 지를 정해야 하는데 쉽게 로드밸런서는 L4, 인그레스는 L7이라고 생각하면 된다.<br>
+ArgoCD 앱에서 TLS 설정을 해주겠다면 로드 밸런서로, 앱에서 안하고 인그레스에서 TLS 설정을 하겠다면 인그레스를 선택하면 된다.<br>
+둘다 가능하다면, 인그레스를 추천한다. 인그레스가 호스트, 라우팅 관련된 설정이 더 많기 때문이다.</li>
+</ul>
+<ol>
+<li id="2641371265b08019a34cc00374325e43">Application LoadBalancer Controller</li>
+</ol>
+<ul>
+<li id="2641371265b0803eaa2cc2364d431dfc">인그레스를 사용하기로 정했다면 인그레스 클래스로 AWS의 ALB를 이용할 것인데, 인그레스를 생성할 때 동적으로 ALB를 생성해 연결시키려면 Application LoadBalancer Controller를 설치해야 한다.</li>
+</ul>
+<p id="2641371265b080d7b26bfa586cefffc2">아래 문서를 참고해 설치하자.</p>
+<ul>
+<li id="2641371265b0802fb0d9c27396c54ecf"><a href="https://docs.aws.amazon.com/eks/latest/userguide/lbc-helm.html">https://docs.aws.amazon.com/eks/latest/userguide/lbc-helm.html</a></li>
+<li id="2641371265b08000aa6dfaa38ce233ca"><a href="https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/">https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/</a></li>
+</ul>
+<p id="2641371265b0802fb72cf9f2d251f1fd">설치가 완료되었다면 <code>kubectl get po -n kube-system</code> 명령어로 ALC 파드가 정상인지 확인해보자</p>
+<pre id="2641371265b080f2b9d5fcde4eb2bf9b"><code data-language="Plain Text">[dgyoon@ip-10-10-1-141 ~]$ kubectl get po -n kube-system
+NAME                                            READY   STATUS    RESTARTS   AGE
+aws-load-balancer-controller-7f784cc58d-4frjd   1/1     Running   0          6m10s
+aws-load-balancer-controller-7f784cc58d-6k88w   1/1     Running   0          6m10s
+</code></pre>
+<p id="2641371265b080a98e80fcaa46e3571f">이제 <code>ingress.yaml</code>을 작성하자</p>
+<pre id="2641371265b080219b3dd1d94cd79058"><code data-language="Plain Text">apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: argocd-server-ingress
+  namespace: argocd
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/listen-ports: &#x27;[{&quot;HTTP&quot;: 80}]&#x27;
+    alb.ingress.kubernetes.io/target-type: instance
+    alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
+spec:
+  ingressClassName: alb
+  rules:
+  - http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: argocd-server
+            port:
+              number: 80
+</code></pre>
+<p id="2641371265b080cfb4f4e61478d5f28e">상세한 명세서는 공식 문서에 전부 나와있고 이 문서만 설명하자면 일단 어노테이션으로 해당 인그레스가 사용할 ALB의 요구 조건을 작성한다.</p>
+<p id="2641371265b08048b181dbfaf0e0a635">우리는 인터넷 웹으로 접근할 것이기 때문에 <code>alb.ingress.kubernetes.io/scheme: internet-facing</code>를 추가하고, 헬스체크, 포트는 80 포트로 오픈한다.</p>
+<p id="2641371265b0801b8af5ff7e866a0d35"><code>alb.ingress.kubernetes.io/target-type</code>는 인스턴스 유형과 파드 IP 유형 두 가지의 선택지가 있는데 파드 IP는 주로 Fargate에서 사용한다고 하므로 우리는 <code>instance</code>로 선택한다.</p>
+<p id="2641371265b08092b41cd02fffc5e21f"><em>\ 인스턴스 유형의 경우 공개하려는 서비스를 ClusterIP가 아닌 NodePort로 오픈해주어야 한다. \</em> **</p>
+<p id="2641371265b080eba829e8fb6430eb51">아래 <code>ingressClassName</code>에는 <code>alb</code>를 넣어주고 하위 스펙들은 기본적으로 <code>/*</code> 경로로 들어온 트래픽을 어느 서비스로 넘겨줄 지 정한다.</p>
+<p id="2641371265b08052a24bf3f31f743eb2">ACM과 Route53으로 도메인 SSL 인증서를 발급받은 뒤 어노테이션 <code>alb.ingress.kubernetes.io/certificate-arn</code>에 인증서 ARN을 채워주면 <code>https</code>로 접근 가능하나 이번 실습에서는 생략했다.</p>
+<p id="2641371265b080b79714dbece2f5f644">ArgoCD 앱에서 TLS 설정을 안하기로 한 경우 관련 컨피그맵을 수정해주어야 한다.</p>
+<pre id="2641371265b08040aeffd019cd939d7a"><code data-language="Plain Text">kubectl patch cm -n argocd argocd-cmd-params-cm --type merge -p &#x27;{&quot;data&quot;:{&quot;server.insecure&quot;:&quot;true&quot;}}&#x27;
+</code></pre>
+<p id="2641371265b0809bb394e34c0cc6457a">그리고 <code>kubectl rollout restart deploy argocd-server -n argocd</code> 명령어로 서버를 재시작해주자.</p>
+<p id="2641371265b08099afccee4a945b6936">잠시 뒤 ALB가 생성되고 인그레스에 할당된 도메인이 나오면 ArgoCD 웹에 접속할 수 있다.</p>
+<figure id="2641371265b08040ae30cf0fd6fdf037"><img src="../../media/aws-terraform-26413712-65b0-8040-ae30-cf0fd6fdf037.png" alt="" loading="lazy"></figure>
+<h3 id="2641371265b0802389a4ce2935ee453f">Spring Boot Sample App 배포</h3>
+
+<p id="2641371265b080a28673c8d27fc12994">쿠버네티스에 배포하기 위해선 먼저 앱을 컨테이너 이미지로 패키징해야한다.</p>
+<p id="2641371265b080e89eecce0693eff0de">그리고 컨테이너 이미지를 이미지 저장소에 Push 하여 사용한다.</p>
+<p id="2641371265b080b0aa6ef32c7fb8bf12">Terraform에 아래 코드를 추가하고 <code>apply</code>하여 ECR 이미지 저장소를 만들자.</p>
+<pre id="2641371265b0802eaef3d1b131657457"><code data-language="Plain Text">resource &quot;aws_ecr_repository&quot; &quot;ecr_repository&quot; {
+  name = &quot;dgyoon/springboot&quot;
+  force_delete = true
+}
+</code></pre>
+<p id="2641371265b0809b87c0f07f40780cf0"><code>application.properties</code>에 <code>username, password</code>를 Terraform으로 RDS를 생성할 때 정의한 정보들을 넣어주고, <code>url</code>에는 RDS 클러스터의 라이터 엔드포인트를 넣어준다.</p>
+<pre id="2641371265b080c1ac3ae99e8c1dd2ed"><code data-language="Plain Text">spring.jpa.hibernate.ddl-auto=update
+spring.datasource.url=jdbc:mysql://localhost:3306/mydatabase
+spring.datasource.username=myuser
+spring.datasource.password=secret
+spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
+spring.jpa.show-sql: true
+</code></pre>
+<p id="2641371265b080179ffdfa4ce0089d3d">그리고 배스천 호스트로 접속해 RDS로 연결한 후</p>
+<pre id="2641371265b080559a8ccf0c67334f91"><code data-language="Plain Text">mydatabase</code></pre>
+<p id="2641371265b080d4a52ee89a45e3374e">데이터베이스를 생성해준다.</p>
+<figure id="2641371265b080e7a5f3d23da8de28c6"><img src="../../media/aws-terraform-26413712-65b0-80e7-a5f3-d23da8de28c6.png" alt="" loading="lazy"></figure>
+<p id="2641371265b0800d9a3fdf775ddf499c">이 후 Sample App을 jar 파일로 빌드한다.</p>
+<pre id="2641371265b0805b9a29fb2ed1d591ba"><code data-language="Plain Text">./gradlew clean build
+</code></pre>
+<p id="2641371265b080e58d6ef12f7d56284e">그리고 코드의 최상단 경로에 아래 <code>Dockerfile</code>을 생성한다.</p>
+<pre id="2641371265b0805eb9f7d814e0c59173"><code data-language="Plain Text">FROM openjdk:17.0.2
+
+WORKDIR /springboot
+
+COPY ./build/libs/accessing-data-mysql-0.0.1-SNAPSHOT.jar app.jar
+
+EXPOSE 8080
+
+CMD [&quot;java&quot;,&quot;-jar&quot;,&quot;app.jar&quot;]
+</code></pre>
+<p id="2641371265b0806280d6d012c8e4eff1">그리고 컨테이너 이미지를 빌드한다.</p>
+<pre id="2641371265b0806fa5abfb8303486cc4"><code data-language="Plain Text">docker build -t [ECR_REPO_ADDRESS]/dgyoon/springboot:latest .
+</code></pre>
+<p id="2641371265b080f681badd1c25d8f5be">ECR 인증을 마치고 이미지를 Push 한다.</p>
+<pre id="2641371265b080e68971c8831fa29d17"><code data-language="Plain Text">aws ecr get-login-password | docker login --username AWS --password-stdin [ECR_REPO_ADDRESS]
+
+docker push [ECR_REPO_ADDRESS]/dgyoon/springboot:latest
+</code></pre>
+<p id="2641371265b0809d9b85c2b5f5d977b4">그리고 ArgoCD가 리소스를 생성할 수 있게끔 명시한 Manifest 파일을 생성한다.</p>
+<pre id="2641371265b080ee8156e82fc0b2b9c6"><code data-language="Plain Text">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: springboot
+  namespace: default
+  labels:
+    app: springboot
+spec:
+  selector:
+    matchLabels:
+      app: springboot
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: springboot
+    spec:
+      containers:
+      - name: springboot
+        image: &lt;IMAGE_NAME:TAG&gt;
+        imagePullPolicy: IfNotPresent
+        resources:
+          requests:
+            cpu: 100m
+            memory: 100Mi
+          limits:
+            cpu: 100m
+            memory: 100Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: springboot
+spec:
+  selector:
+    app: springboot
+  type: NodePort
+  ports:
+  - name: springboot
+    protocol: TCP
+    port: 8080
+    targetPort: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: springboot-ingress
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/listen-ports: &#x27;[{&quot;HTTP&quot;: 8080}]&#x27;
+    alb.ingress.kubernetes.io/target-type: instance
+    alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
+spec:
+  ingressClassName: alb
+  rules:
+  - http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: springboot
+            port:
+              number: 8080
+</code></pre>
+<p id="2641371265b0806c9214d081cc025d1b">여기서는 <code>Deployment, Service, Ingress</code> 리소스만 생성한다.</p>
+<p id="2641371265b08066992dca21118dca66">그리고 이 파일을 Github Repo에 업로드하고 ArgoCD에서 그 Repo와 연결해준다.</p>
+<figure id="2641371265b08022991fd09616b583b1"><img src="../../media/aws-terraform-26413712-65b0-8022-991f-d09616b583b1.png" alt="" loading="lazy"></figure>
+<pre id="2641371265b08041b047e669a4dd811e"><code data-language="Plain Text">Application → NEW APP</code></pre>
+<p id="2641371265b080bd890eee63418c17c0">후 아래처럼 명시하고</p>
+<pre id="2641371265b080f7bce5f68b3813ce4a"><code data-language="Plain Text">CREATE</code></pre>
+<p id="2641371265b080158a65fef4ae37a17c">하면 Application이 생성된다.</p>
+<figure id="2641371265b080c7941cd283584f6217"><img src="../../media/aws-terraform-26413712-65b0-80c7-941c-d283584f6217.png" alt="" loading="lazy"></figure>
+<figure id="2641371265b08068906dc2a19c526ccf"><img src="../../media/aws-terraform-26413712-65b0-8068-906d-c2a19c526ccf.png" alt="" loading="lazy"></figure>
+<pre id="2641371265b080b1b134ca8c5ef21782"><code data-language="Plain Text">Out of Sync</code></pre>
+<p id="2641371265b080feb934cfc39cdb1a11">상태이니</p>
+<pre id="2641371265b080ca82bbea6c2dda9357"><code data-language="Plain Text">Sync</code></pre>
+<p id="2641371265b080cbbe12e1a240ffc160">를 한번 해주면 아래와 같이 파드, 서비스, 인그레스가 배포된다.</p>
+<figure id="2641371265b0808182d1e0997cd839fd"><img src="../../media/aws-terraform-26413712-65b0-8081-82d1-e0997cd839fd.png" alt="" loading="lazy"></figure>
+<figure id="2641371265b080bbbc9ce4684da85739"><img src="../../media/aws-terraform-26413712-65b0-80bb-bc9c-e4684da85739.png" alt="" loading="lazy"></figure>
+<p id="2641371265b08058b20ac1bd3e06e0db">문서에 적혀있는대로 인그레스의 도메인에</p>
+<pre id="2641371265b0800ea0ecc406e6e3694c"><code data-language="Plain Text">/demo/all</code></pre>
+<p id="2641371265b080ec9684fbef20ccbe6a">붙여 입력해주면 아래와 출력된다.</p>
+<figure id="2641371265b080b69eecf4a6a2b50942"><img src="../../media/aws-terraform-26413712-65b0-80b6-9eec-f4a6a2b50942.png" alt="" loading="lazy"></figure>
+<p id="2641371265b080f7ac17ea831c046153">그리고 CURL로 API 요청을 보내고 다시 <code>/demo/all</code> 을 확인해보면 추가되어 있는 모습을 볼 수 있다.</p>
+<pre id="2641371265b080f48ad8c88ec5bc5e52"><code data-language="Plain Text">$ curl http://[API_INGRESS_DOMAIN]/demo/add -d name=First -d email=someemail@someemailprovider.com
+SAVED
+</code></pre>
+<figure id="2641371265b080a6b7dad822bb22f73c"><img src="../../media/aws-terraform-26413712-65b0-80a6-b7da-d822bb22f73c.png" alt="" loading="lazy"></figure>
+<p id="2641371265b080de9925d0fd6151a00e">배스천 호스트에 접속해 RDS DB로 접속 후 확인해보면 레코드가 추가된 것을 볼 수 있다.</p>
+<figure id="2641371265b080b8b4edd217fb01574a"><img src="../../media/aws-terraform-26413712-65b0-80b8-b4ed-d217fb01574a.png" alt="" loading="lazy"></figure>
+<p id="2641371265b08068abbec3a0fabf2042">이렇게 RDS와 연결된 Spring Boot APP을 EKS에 배포해 API 애플리케이션 서버를 만들어보았다.</p>
+<h3 id="2641371265b0801f93a5dbbbf282bf57">VueJS SPA</h3>
+
+<p id="2641371265b0806cbb7bd24056471795">이제는 SPA(Single Page Application) Sample을 CloudFront와 S3로 배포해보자.</p>
+<p id="2641371265b080469a24da34c4b6aab7">Terraform으로 CloudFront와 S3 버킷부터 먼저 만들어보자.</p>
+<p id="2641371265b080fe89e8e4d984fa8961">지금까지 했듯이 s3 폴더를 만들어 <code>main, variable, output.tf</code> 파일을 작성한다.</p>
+<p id="2641371265b080f6b342d4179a9ef637"><strong>modules/s3/main.tf</strong></p>
+<pre id="2641371265b0808a9c3fdd9c3f6372b5"><code data-language="Plain Text">resource &quot;aws_s3_bucket&quot; &quot;s3_bucket&quot; {
+  bucket = var.bucket_name
+}
+</code></pre>
+<p id="2641371265b08054913ff45ddc33a7b1"><strong>modules/s3/variable.tf</strong></p>
+<pre id="2641371265b080589e5dd389c1de82c4"><code data-language="Plain Text">variable &quot;bucket_name&quot; {
+  type = string
+}
+</code></pre>
+<p id="2641371265b0807180a4d1c4496fa2f5"><strong>modules/s3/output.tf</strong></p>
+<pre id="2641371265b08051b442cabb85155460"><code data-language="Plain Text">output &quot;bucekt_domain_name&quot; {
+  value = aws_s3_bucket.s3_bucket.bucket_domain_name
+}
+output &quot;bucket_name&quot; {
+  value = aws_s3_bucket.s3_bucket.bucket
+}
+output &quot;bucket_id&quot; {
+  value = aws_s3_bucket.s3_bucket.id
+}
+</code></pre>
+<p id="2641371265b08050b907f14f6b0a856a">그리고 cloudfront 모듈도 작성하자.<br>
+<strong>modules/cloudfront/main.tf</strong></p>
+<pre id="2641371265b08020b036ccd72945dfe9"><code data-language="Plain Text">resource &quot;aws_cloudfront_distribution&quot; &quot;cloudfront_distribution&quot; {
+  origin {
+    domain_name = var.domain_name
+    origin_id = var.bucket_id
+    origin_access_control_id = aws_cloudfront_origin_access_control.s3.id
+  }
+  default_cache_behavior {
+    allowed_methods  = [&quot;GET&quot;, &quot;HEAD&quot;]
+    cached_methods   = [&quot;GET&quot;, &quot;HEAD&quot;]
+    target_origin_id = var.bucket_id
+    viewer_protocol_policy = &quot;allow-all&quot;
+    cache_policy_id = data.aws_cloudfront_cache_policy.cacheoptimized.id
+  }
+
+  viewer_certificate {
+    cloudfront_default_certificate = true
+  }
+  restrictions {
+    geo_restriction {
+      restriction_type = &quot;none&quot;
+    }
+  }
+  enabled = true
+  default_root_object = &quot;index.html&quot;
+  depends_on = [ aws_cloudfront_origin_access_control.s3 ]
+}
+
+resource &quot;aws_cloudfront_origin_access_control&quot; &quot;s3&quot; {
+  name = &quot;cloudfront_s3_oac&quot;
+  origin_access_control_origin_type = &quot;s3&quot;
+  signing_behavior = &quot;always&quot;
+  signing_protocol = &quot;sigv4&quot;
+}
+
+data &quot;aws_cloudfront_cache_policy&quot; &quot;cacheoptimized&quot; {
+  name = &quot;Managed-CachingOptimized&quot;
+}
+
+resource &quot;aws_s3_bucket_policy&quot; &quot;allow_cloudfront_access&quot; {
+  bucket = var.bucket_id
+  policy = jsonencode({
+        &quot;Version&quot;: &quot;2008-10-17&quot;,
+        &quot;Id&quot;: &quot;PolicyForCloudFrontPrivateContent&quot;,
+        &quot;Statement&quot;: [
+            {
+                &quot;Sid&quot;: &quot;AllowCloudFrontServicePrincipal&quot;,
+                &quot;Effect&quot;: &quot;Allow&quot;,
+                &quot;Principal&quot;: {
+                    &quot;Service&quot;: &quot;cloudfront.amazonaws.com&quot;
+                },
+                &quot;Action&quot;: &quot;s3:GetObject&quot;,
+                &quot;Resource&quot;: &quot;arn:aws:s3:::${var.bucket_name}/*&quot;,
+                &quot;Condition&quot;: {
+                    &quot;StringEquals&quot;: {
+                      &quot;AWS:SourceArn&quot;: &quot;${aws_cloudfront_distribution.cloudfront_distribution.arn}&quot;
+                    }
+                }
+            }
+        ]
+      })
+}
+</code></pre>
+<p id="2641371265b08018bee4f80a5f8fdaa7"><strong>modules/cloudfront/variable.tf</strong></p>
+<pre id="2641371265b080f493dae4fce1c81e9c"><code data-language="Plain Text">variable &quot;domain_name&quot; {
+  type = string
+}
+variable &quot;bucket_id&quot; {
+  type = string
+}
+variable &quot;bucket_name&quot; {
+  type = string
+}
+</code></pre>
+<p id="2641371265b080079845ffd0364d8eac">루트 모듈에서 CloudFront와 S3를 생성해주자.</p>
+<pre id="2641371265b08064a4cdc7710d2f5972"><code data-language="Plain Text">...
+module &quot;s3_web&quot; {
+  source = &quot;./modules/s3&quot;
+  bucket_name = &quot;sample-dgyoon-web-bucket&quot;
+}
+
+module &quot;cloudfront&quot; {
+  source = &quot;./modules/cloudfront&quot;
+  bucket_id = module.s3_web.bucket_id
+  domain_name = module.s3_web.bucekt_domain_name
+  bucket_name = module.s3_web.bucket_name
+}
+...
+</code></pre>
+<p id="2641371265b080a8ac90ec86ed4d2371">그리고 VueJS 프로젝트를 생성하고 배포할 수 있게 빌드까지 하자.</p>
+<pre id="2641371265b0802db350f83ade656ed9"><code data-language="Plain Text">npm create vue@latest
+cd vue-project
+npm install
+npm run build
+</code></pre>
+<p id="2641371265b080ad98c1e4c79cb7c4d5">이렇게 하고나면 <code>dist</code> 폴더에 <code>index.html</code>과 <code>js, css</code> 파일이 생길텐데 이 파일들을 전부 방금 생성한 S3 버킷에 전송한다.</p>
+<pre id="2641371265b0805ab2b3eb7e2661e7b0"><code data-language="Plain Text">cd dist
+aws s3 cp ./ s3://sample-dgyoon-web-bucket
+</code></pre>
+<p id="2641371265b0804e8055e530dd41d0e9">그리고 잠시 후 콘솔에 접속해 생성된 CloudFront의 배포 도메인에 접속하면 아래와 같이 나올 것이다.</p>
+<figure id="2641371265b080bca727ee9465ea14a5"><img src="../../media/aws-terraform-26413712-65b0-80bc-a727-ee9465ea14a5.png" alt="" loading="lazy"></figure>
+<p id="2641371265b0803894c4cd326376be93">이렇게 VueJS SPA Sample 웹을 배포해보았다.</p>
+<h3 id="2641371265b080888c2ee07ba30e64a3">마치며</h3>
+
+<p id="2641371265b080d7a284f14df80d45ff">최종적으로 완성하게 된 설계도 되겠다.</p>
+<figure id="2641371265b0800b8c25f14a46a53ec7"><img src="../../media/aws-terraform-26413712-65b0-800b-8c25-f14a46a53ec7.png" alt="" loading="lazy"></figure>
+<p id="2641371265b0806db069f3945335ef08">눈치챈 분도 있겠지만, 주로 EKS에 배포되는 애플리케이션이 백엔드 개발 API 서버가 되고, CloudFront를 통해 배포되는 웹이 프론트엔드 개발 웹 프로젝트가 되겠다.</p>
+<p id="2641371265b080aa950bfdc1b6ef7486">해당 웹에서 API 서버의 인그레스 도메인을 통해 서로 통신하고 렌더링하면 하나의 웹 서비스 환경을 구축하게 되는 것이다.</p>

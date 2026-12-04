@@ -1,0 +1,253 @@
+<h3 id="2641371265b080659ceff29938dc347f">Atlantis</h3>
+
+<p id="2641371265b080848b3fd92fa4b6707f">Atlantis(아틀란티스)는 Terraform 사용 시 Git Pull Request을 통해 협업할 수 있는 환경을 만들어주는 CNCF 프로젝트이다.</p>
+<h3 id="2641371265b08046a00ceb9c9836ab89">공식 문서</h3>
+
+<ul>
+<li id="2641371265b0807bbba4f3d675a38fcb"><a href="https://www.runatlantis.io/">https://www.runatlantis.io/</a></li>
+</ul>
+<h3 id="2641371265b0809ca09ee211ed417ba9">0. 필수 요구 사항</h3>
+
+<ul>
+<li id="2641371265b080ad8c6ff0ff88d863bf">Atlantis 서버를 호스팅할 머신</li>
+<li id="2641371265b0803dbcdbe103ef6d8663">온라인 Git 저장소(Github, Gitlab 등..)</li>
+<li id="2641371265b080bd93ded3f190e1335e">state를 저장할 backend 설정</li>
+<li id="2641371265b08049b9b1fcf4fe7b128c">Comment를 생성할 Git 계정의 엑세스 토큰</li>
+<li id="2641371265b0807da44ddd838c28718d">Webhook Secret</li>
+</ul>
+<h3 id="2641371265b0806c945aca490d673140">1. 설치</h3>
+
+<ul>
+<li id="2641371265b080e59818c1c43ad98cdf"><a href="https://www.runatlantis.io/docs/deployment.html">https://www.runatlantis.io/docs/deployment.html</a></li>
+<li id="2641371265b0808db7a3c641c8198226">Helm, Manifest, Docker 설치 방법은 여러 가지있고 여기서는 Docker Compose로 실행했다.<ul>
+<li id="2641371265b0806e906df1f376f1c0f2"><strong>docker-compose.yaml</strong><pre id="2641371265b080fe844edec886e09e46"><code data-language="Plain Text">services:
+  atlantis:
+    image: ghcr.io/runatlantis/atlantis
+    command: server --gh-user=YoonDongGwan --gh-token=[PERSONAL_ACCESS_TOKEN] --repo-allowlist=github.com/YoonDongGwan/* --gh-webhook-secret=[WEBHOOK_SECRET]
+    ports:
+    - 4141:4141
+    volumes:
+    - ~/.aws:/home/atlantis/.aws
+</code></pre></li>
+</ul></li>
+<li id="2641371265b080b7841df27f671df919"><code>docker compose up -d</code> 로 컨테이너를 실행하고, <code>http://호스팅한 머신의 IP:4141</code> 로 접속해서 아래와 같은 웹이 보이면 성공이다.</li>
+</ul>
+<figure id="2641371265b080e183b4d0145a9c835b"><img src="../../media/atlantis-terraform-26413712-65b0-80e1-83b4-d0145a9c835b.png" alt="" loading="lazy"></figure>
+<h3 id="2641371265b0805cb8a4d10a7abac9c4">2. Github Webhook</h3>
+
+<ul>
+<li id="2641371265b080cbb362ffd23131fe58">사용 중인 Git 저장소가 Github이므로 Github Webhook을 설정해준다.<ul>
+<li id="2641371265b08067ac87ff9dd77d42c6">GitHub Repository → Settings → Webhooks → Add webhook<figure id="2641371265b080d1850df13dbadf7c9b"><img src="../../media/atlantis-terraform-26413712-65b0-80d1-850d-f13dbadf7c9b.png" alt="" loading="lazy"></figure></li>
+</ul></li>
+<li id="2641371265b08061a57de40dcc9fb7d3">Payload URL에는 외부에서 접근 가능한 아틀란티스 URL을, Secret에는 자체 생산한 24자리 이상의 Webhook Secret을 넣어준다.</li>
+<li id="2641371265b08029a2e2d6c7167677c6">Webhook Secret은 24자리 이상의 아무 알파벳과 숫자의 조합으로 직접 만들면 된다.</li>
+<li id="2641371265b080c7a2c8dd80721442ed"><code>Which events would you like to trigger this webhook?</code> 항목에서는 <code>Let me select individual events.</code> 를 선택하고 아래의 항목을 선택해준다.<ul>
+<li id="2641371265b08085981ee962052dde2c">Issue comments</li>
+<li id="2641371265b08056809fe4e0f70d2336">Pull request reviews</li>
+<li id="2641371265b0802da32fcfc4912b1d43">Pull requests</li>
+<li id="2641371265b080ba93b0c534c76f0b16">Pushes<figure id="2641371265b08081bc29f67704abe239"><img src="../../media/atlantis-terraform-26413712-65b0-8081-bc29-f67704abe239.png" alt="" loading="lazy"></figure></li>
+</ul></li>
+</ul>
+<h3 id="2641371265b080fda831eb6d7cc91c43">3. Pull Request</h3>
+
+<ul>
+<li id="2641371265b080bdab00e8cb71d869a7">브랜치명은 상관없지만 여기서는 새로운 브랜치 <code>atlantis</code>를 만들고 Terraform 코드에 원하는대로 수정을 줘 Git 저장소에 Push한다.</li>
+<li id="2641371265b080f28861dbd6ca7fd1d0">그리고 해당 <code>main ← atlantis</code> Pull Request를 생성하면 Atlantis에서 Webhook을 통해 감지하여 자동으로 코멘트를 생성해준다.</li>
+</ul>
+<figure id="2641371265b0809bb935dfb6ee552c66"><img src="../../media/atlantis-terraform-26413712-65b0-809b-b935-dfb6ee552c66.png" alt="" loading="lazy"></figure>
+<ul>
+<li id="2641371265b080399ecdc9a988843600">그리고 <code>Show Output</code>을 열어보면 <code>terraform plan</code> 한 것과 같이 인프라 변경 사항이 출력된다.</li>
+</ul>
+<pre id="2641371265b080e5b01df7999d75676c"><code data-language="Plain Text">Terraform used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
++ create
+-/+ destroy and then create replacement
+
+Terraform will perform the following actions:
+
+  # module.ec2_atlantis.aws_instance.ec2_instance must be replaced
+-/+ resource &quot;aws_instance&quot; &quot;ec2_instance&quot; {
+      ~ arn                                  = &quot;arn:aws:ec2:ap-northeast-2:xxxxxxxxxx:instance/i-032238b4c2f67a644&quot; -&gt; (known after apply)
+      ~ associate_public_ip_address          = true -&gt; (known after apply)
+      ~ availability_zone                    = &quot;ap-northeast-2a&quot; -&gt; (known after apply)
+      ~ cpu_core_count                       = 1 -&gt; (known after apply)
+      ~ cpu_threads_per_core                 = 2 -&gt; (known after apply)
+      ~ disable_api_stop                     = false -&gt; (known after apply)
+      ~ disable_api_termination              = false -&gt; (known after apply)
+      ~ ebs_optimized                        = false -&gt; (known after apply)
+      - hibernation                          = false -&gt; null
+      + host_id                              = (known after apply)
+      + host_resource_group_arn              = (known after apply)
+      + iam_instance_profile                 = (known after apply)
+      ~ id                                   = &quot;i-032238b4c2f67a644&quot; -&gt; (known after apply)
+      ~ instance_initiated_shutdown_behavior = &quot;stop&quot; -&gt; (known after apply)
+      + instance_lifecycle                   = (known after apply)
+      ~ instance_state                       = &quot;running&quot; -&gt; (known after apply)
+      ~ ipv6_address_count                   = 0 -&gt; (known after apply)
+      ~ ipv6_addresses                       = [] -&gt; (known after apply)
+      ~ key_name                             = &quot;terraform-20241219080943026000000001&quot; -&gt; (known after apply) # forces replacement
+      ~ monitoring                           = false -&gt; (known after apply)
+      + outpost_arn                          = (known after apply)
+      + password_data                        = (known after apply)
+      + placement_group                      = (known after apply)
+      ~ placement_partition_number           = 0 -&gt; (known after apply)
+      ~ primary_network_interface_id         = &quot;eni-0c0f89f50f4140dc0&quot; -&gt; (known after apply)
+      ~ private_dns                          = &quot;ip-10-100-0-215.ap-northeast-2.compute.internal&quot; -&gt; (known after apply)
+      ~ private_ip                           = &quot;10.100.0.215&quot; -&gt; (known after apply)
+      ~ public_dns                           = &quot;ec2-3-35-231-83.ap-northeast-2.compute.amazonaws.com&quot; -&gt; (known after apply)
+      ~ public_ip                            = &quot;3.35.231.83&quot; -&gt; (known after apply)
+      ~ secondary_private_ips                = [] -&gt; (known after apply)
+      ~ security_groups                      = [] -&gt; (known after apply)
+      + spot_instance_request_id             = (known after apply)
+        tags                                 = {
+            &quot;Name&quot; = &quot;ec2-ap-northeast-2a-atlantis&quot;
+        }
+      ~ tenancy                              = &quot;default&quot; -&gt; (known after apply)
+      + user_data                            = (known after apply)
+      + user_data_base64                     = (known after apply)
+        # (8 unchanged attributes hidden)
+
+      ~ capacity_reservation_specification (known after apply)
+      - capacity_reservation_specification {
+          - capacity_reservation_preference = &quot;open&quot; -&gt; null
+        }
+
+      ~ cpu_options (known after apply)
+      - cpu_options {
+          - core_count       = 1 -&gt; null
+          - threads_per_core = 2 -&gt; null
+            # (1 unchanged attribute hidden)
+        }
+
+      - credit_specification {
+          - cpu_credits = &quot;unlimited&quot; -&gt; null
+        }
+
+      ~ ebs_block_device (known after apply)
+
+      ~ enclave_options (known after apply)
+      - enclave_options {
+          - enabled = false -&gt; null
+        }
+
+      ~ ephemeral_block_device (known after apply)
+
+      ~ instance_market_options (known after apply)
+
+      ~ maintenance_options (known after apply)
+      - maintenance_options {
+          - auto_recovery = &quot;default&quot; -&gt; null
+        }
+
+      ~ metadata_options (known after apply)
+      - metadata_options {
+          - http_endpoint               = &quot;enabled&quot; -&gt; null
+          - http_protocol_ipv6          = &quot;disabled&quot; -&gt; null
+          - http_put_response_hop_limit = 2 -&gt; null
+          - http_tokens                 = &quot;required&quot; -&gt; null
+          - instance_metadata_tags      = &quot;disabled&quot; -&gt; null
+        }
+
+      ~ network_interface (known after apply)
+
+      ~ private_dns_name_options (known after apply)
+      - private_dns_name_options {
+          - enable_resource_name_dns_a_record    = false -&gt; null
+          - enable_resource_name_dns_aaaa_record = false -&gt; null
+          - hostname_type                        = &quot;ip-name&quot; -&gt; null
+        }
+
+      ~ root_block_device (known after apply)
+      - root_block_device {
+          - delete_on_termination = true -&gt; null
+          - device_name           = &quot;/dev/xvda&quot; -&gt; null
+          - encrypted             = false -&gt; null
+          - iops                  = 3000 -&gt; null
+          - tags                  = {} -&gt; null
+          - tags_all              = {} -&gt; null
+          - throughput            = 125 -&gt; null
+          - volume_id             = &quot;vol-0b1677c1b98156cbc&quot; -&gt; null
+          - volume_size           = 30 -&gt; null
+          - volume_type           = &quot;gp3&quot; -&gt; null
+            # (1 unchanged attribute hidden)
+        }
+    }
+
+... 이하 생략
+
+Plan: 8 to add, 0 to change, 2 to destroy.
+</code></pre>
+<ul>
+<li id="2641371265b0801c80fbdd2815d30dbc">그리고 다시 Atlantis 웹으로 가보면 어떤 Job이 계획 중인지 확인할 수 있고 동시성 이슈를 고려해 Lock이 자동으로 걸려있는 것을 볼 수 있다.</li>
+</ul>
+<figure id="2641371265b080fba773c5c93e80ccb3"><img src="../../media/atlantis-terraform-26413712-65b0-80fb-a773-c5c93e80ccb3.png" alt="" loading="lazy"></figure>
+<h3 id="2641371265b080e08413c94f171e7519">4. atlantis apply</h3>
+
+<ul>
+<li id="2641371265b080c0a592d1d5dcaf8d27"><code>Show Output</code> 으로 인프라 변경 사항을 파악했다면 이슈 코멘트에 <code>atlantis [COMMAND]</code> 를 추가해 계획을 실행, 취소할 수 있다.</li>
+<li id="2641371265b080678675fbfd3e36d761"><code>atlantis apply</code> 는 변경 계획을 실제로 실행하며, <code>atlantis unlock</code> 은 계획을 취소한다.</li>
+<li id="2641371265b0802b919fe7bc1f23fa96"><code>atlantis plan</code> 은 변경 계획을 다시 출력해준다.</li>
+</ul>
+<figure id="2641371265b0807ab8bad245fdecf9df"><img src="../../media/atlantis-terraform-26413712-65b0-807a-b8ba-d245fdecf9df.png" alt="" loading="lazy"></figure>
+<h3 id="2641371265b0800cb05ef3fbec3fd10c"># Bonus. Infracost</h3>
+
+<ul>
+<li id="2641371265b08019bb23eb5f031bd42b"><code>Infracost</code>라는 솔루션을 사용하면 인프라 변경 사항을 적용하였을 때, 예상 증가/감소 비용을 계산할 수 있다.<ul>
+<li id="2641371265b08027bab4cb205abeeccf"><a href="https://www.infracost.io/">https://www.infracost.io/</a></li>
+</ul></li>
+<li id="2641371265b08088b937e34ca57ab03c"><code>Infracost</code> 측에서 <code>Atlantis</code>와 같이 사용할 수 있는 이미지를 제공해주기 때문에 이를 사용해보려한다.</li>
+<li id="2641371265b0809d87eec4bdfa6e5570">먼저 Infracost 홈페이지에서 회원가입한 이후 <code>Settings → Org settings → API tokens</code> 로 이동해 <code>CLI and CI/CD token</code> 을 복사해준다.</li>
+</ul>
+<figure id="2641371265b080708980df73d12f000c"><img src="../../media/atlantis-terraform-26413712-65b0-8070-8980-df73d12f000c.png" alt="" loading="lazy"></figure>
+<ul>
+<li id="2641371265b080dd8ae8e71ae3cb50ae">그리고 도커 컴포즈 파일을 생성해주고<ul>
+<li id="2641371265b080d5a4afea261478ef96"><strong>docker-compose.yaml</strong><pre id="2641371265b080f88f92cb24c9793023"><code data-language="Plain Text">services:
+  atlantis:
+    image: infracost/infracost-atlantis:latest
+    command: server --gh-user=YoonDongGwan --gh-token=[PERSONAL_ACCESS_TOKEN] --repo-allowlist=github.com/YoonDongGwan/* --gh-webhook-secret=[WEBHOOK_SECRET] --repo-config=/tmp/repo-config.json
+    ports:
+    - 4141:4141
+    volumes:
+    - ~/.aws:/home/atlantis/.aws
+    - ./repo-config.json:/tmp/repo-config.json
+</code></pre></li>
+</ul></li>
+<li id="2641371265b080019488e723ffb00dd5">컨피그 파일을 생성해주는데 위에서 복사한 토큰을 환경변수 <code>INFRACOST_API_KEY</code> 에 주입시킨다.<ul>
+<li id="2641371265b08071948edb9dae842b4e"><strong>repo-config.json</strong><pre id="2641371265b08029aae2d8991d849b46"><code data-language="Plain Text">{
+      &quot;repos&quot;: [
+        {
+          &quot;id&quot;: &quot;/.*/&quot;,
+          &quot;workflow&quot;: &quot;terraform-infracost&quot;
+        }
+      ],
+      &quot;workflows&quot;: {
+        &quot;terraform-infracost&quot;: {
+          &quot;plan&quot;: {
+            &quot;steps&quot;: [
+              &quot;init&quot;,
+              &quot;plan&quot;,
+              {
+                &quot;env&quot;: {
+                  &quot;name&quot;: &quot;INFRACOST_API_KEY&quot;,
+                  &quot;value&quot;: &quot;[YOUR_INFRACOST_TOKEN]&quot;
+                }
+              },
+              {
+                &quot;env&quot;: {
+                  &quot;name&quot;: &quot;INFRACOST_TERRAFORM_BINARY&quot;,
+                  &quot;command&quot;: &quot;echo \\&quot;terraform${ATLANTIS_TERRAFORM_VERSION}\\&quot;&quot;
+                }
+              },
+              {
+                &quot;run&quot;: &quot;/home/atlantis/infracost_atlantis_diff.sh&quot;
+              }
+            ]
+          }
+        }
+      }
+    }
+</code></pre></li>
+</ul></li>
+<li id="2641371265b080b1880ecd660bda9b1b">그리고 <code>Atlantis</code>를 사용한 것과 똑같이 Pull Request를 생성해보면, 똑같은 이슈 코멘트가 생성되고 <code>Show Output</code>을 열어 밑으로 내려보면 <code>Infracost</code>가 계산해준 예상 비용을 확인해볼 수 있다.</li>
+</ul>
+<figure id="2641371265b080538733c2915de1c1ac"><img src="../../media/atlantis-terraform-26413712-65b0-8053-8733-c2915de1c1ac.png" alt="" loading="lazy"></figure>

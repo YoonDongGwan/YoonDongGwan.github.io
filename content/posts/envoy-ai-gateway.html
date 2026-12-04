@@ -1,0 +1,395 @@
+<h3 id="4231371265b08060b410d6ef0c134141">배경 상황</h3>
+
+<ul>
+<li id="4231371265b08086aee7ee618605d06d">LLM을 호출하는 서비스가 하나둘 늘어나면서, 서비스마다 LLM을 호출하는 방식과 관리 기준이 제각각이 되었다.</li>
+<li id="4231371265b0800d88e3e9bf577cb3d9">어떤 서비스는 AWS Bedrock을 사용하며, AWS SDK로 호출하고, 어떤 서비스는 LLM 프로바이더의 API로 직접 호출하고 있는 상황이었다.</li>
+<li id="4231371265b080fcae5ed400b667d7c6">재시도, 타임아웃, 모델 버전 등 안정성 기준이 서비스마다 달랐고, 어떤 서비스가 어떤 모델을 얼마나 호출하고 있는지, 비용이 얼마나 나오는지 한눈에 보기 어려웠다.</li>
+<li id="4231371265b08009bc36ff5e91bc481b">LLM 프로바이더에 장애가 나면 이를 호출하는 서비스도 그대로 영향받게 되는 상황이었다.</li>
+<li id="4231371265b080649cd5c46129b3de91">특히, 모델이 EoL 되거나 더 좋은 모델로 교체하려면 각 서비스의 코드를 일일이 수정해 배포해야 했다.</li>
+<li id="4231371265b08033a587f20934f719a3">무엇보다, 예상치 못한 비용 청구를 예방할 수 없는 구조였다.</li>
+</ul>
+<h3 id="4231371265b0808ca758c5fc9b7aa435">해결 방안</h3>
+
+<ul>
+<li id="4231371265b080a3afdde336f64c976f">LLM 호출의 안정성, 비용 통제, 관측성을 한곳에서 관리하는 LLM<strong> </strong>Gateway를 도입하기로 결정하였다.</li>
+<li id="4231371265b0804ab9ffe70dcb521140">모든 서비스는 LLM Gateway를 호출하고, 실제 어떤 Provider의 어떤 모델로 보낼지는 Gateway가 결정한다.</li>
+</ul>
+<hr>
+<h3 id="4231371265b080409eeec0943afdade9">LLM Gateway란?</h3>
+
+<ul>
+<li id="4231371265b080319a72f095df928265">LLM Gateway란 애플리케이션과 LLM Provider 사이에 위치해, LLM 트래픽을 위한 기능을 제공하는 게이트웨이이다.</li>
+<li id="4231371265b080e6909aee0d83ee4c0e">LLM Gateway를 통해 기대할 수 있는 효과는 아래와 같다.<ul>
+<li id="4231371265b0800aade5d60feb1d91aa">Provider 장애 시 다른 Provider로 자동 Fallback, 사용자 에러 노출 감소</li>
+<li id="4231371265b08049848ee2bf2d57c01e">서비스별 예산, Rate Limit, 사용량 가시화</li>
+<li id="4231371265b080c2b2f2ec96fd28afb0">누가 어떤 모델을 호출하는지 가시성 확보</li>
+<li id="4231371265b080f2b324f5aa805c001b">서비스 코드 수정 없이 모델 교체 가능</li>
+<li id="4231371265b080d5a820cd0bc15dd8fa">요청·토큰·지연·비용 로그 수집</li>
+</ul></li>
+</ul>
+<h3 id="4231371265b08037bd21c5d4c0552d78">왜 Envoy AI Gateway인가?</h3>
+
+<p id="4231371265b08027ac2cdcc2e7f07514">LLM Gateway 오픈소스로는 크게 LiteLLM과 Envoy AI Gateway를 놓고 고민했다.</p>
+<ul>
+<li id="4231371265b080129bb9c1cff8ae7966">LiteLLM은 예산 기반 Rate Limit, 관리자 UI 등 기능이 풍부하고 바로 쓰기 편하다는 장점이 있다.</li>
+<li id="4231371265b08020be49fd47d80aeff4">그러나 아래의 이유로 Envoy AI Gateway를 선택했다.<ul>
+<li id="4231371265b08011ab81ddfbc737acfb">모든 설정이 CRD이기 때문에 기존에 사용 중인 GitOps(ArgoCD) 흐름에 그대로 얹을 수 있고, Kubernetes 네이티브한 방식으로 사용할 수 있다.</li>
+<li id="4231371265b080e3adc1cbbff0b6c514">LiteLLM은 PostgreSQL이 필요하고, Envoy AI Gateway는 Rate Limit을 위한 Redis가 필요하다.</li>
+<li id="4231371265b0805181c7d47ebf98f72d">CNCF OSS인 Envoy, Envoy Gateway 기반이다.</li>
+</ul></li>
+<li id="4231371265b0804d9582cfbf28537142">단, Envoy AI Gateway는 토큰 기반 Rate Limit이기 때문에 이를 비용(달러)으로 환산하는 방법이 필요했다.</li>
+</ul>
+<hr>
+<h3 id="4231371265b080d1b591f09c838af05d">Envoy AI Gateway 아키텍처 간단히 살펴보기</h3>
+
+<figure id="4231371265b080aa8074f69bee44ee53"><img src="../../media/envoy-ai-gateway-42313712-65b0-80aa-8074-f69bee44ee53.png" alt="" loading="lazy"></figure>
+<ul>
+<li id="4231371265b080a1b5dbff10825b55ea">컨트롤 플레인<ul>
+<li id="4231371265b0801d94c6fa85d2cc996f">AI Gateway Controller<ul>
+<li id="4231371265b080f59efaf4228feeda4f">AI Gateway CRD를 감시하고 Envoy Gateway 구성을 생성·업데이트</li>
+<li id="4231371265b08001b224c7779042d7d0">Envoy Proxy Pod에 AI Gateway External Processor를 사이드카로 주입</li>
+</ul></li>
+<li id="4231371265b080d6ae83f347d5cfb6a7">Envoy Gateway Controller<ul>
+<li id="4231371265b0804398cef357eb3ab11f">Gateway API 리소스를 Envoy 구성으로 변환</li>
+<li id="4231371265b080f8b236e7b6b7c9eafd">서비스 디스커버리, 로드 밸런싱, TLS 인증서 관리</li>
+</ul></li>
+</ul></li>
+<li id="4231371265b08043a9d3e28328650cb2">데이터 플레인<ul>
+<li id="4231371265b080618195d48b9e249c7d">Envoy Proxy<ul>
+<li id="4231371265b080eeb91aea4f8b04be6f">실제 트래픽을 처리하는 프록시</li>
+</ul></li>
+<li id="4231371265b08054b036fa1b99903445">AI Gateway External Processor(ExtProc)<ul>
+<li id="4231371265b0806abc36f8aad891c287">Envoy Proxy의 확장 서비스</li>
+<li id="4231371265b080989021cb5b4423212a">Provider별 인증 처리, 요청/응답 형식 변환(OpenAI 형식 ↔ 각 Provider 형식)</li>
+<li id="4231371265b080f88928fea55915638a">응답에서 토큰 사용량 추출</li>
+</ul></li>
+<li id="4231371265b080f49b9ccdb15038dfc3">Rate Limit Service<ul>
+<li id="4231371265b080ec9c57e00524d78f8d">토큰(비용) 사용량을 Redis에 기록하고 한도를 초과하면 차단</li>
+</ul></li>
+</ul></li>
+</ul>
+<h4 id="4231371265b080de875bf271b50cc51b">요청 처리 흐름</h4>
+
+<ol>
+<li id="4231371265b0803c924be92b42031d52">클라이언트가 OpenAI 호환 API(<code>/v1/chat/completions</code>)로 Envoy Proxy에 요청</li>
+<li id="4231371265b08043b33fff51a89e9c8b">ExtProc이 요청 본문의 <code>model</code>을 읽어 라우팅에 사용할 헤더를 세팅</li>
+<li id="4231371265b08082a9e3f833ad6397de">Envoy가 <code>AIGatewayRoute</code> 규칙에 따라 백엔드(Provider)를 선택</li>
+<li id="4231371265b0801dac68e023a55bb5d5">ExtProc이 선택된 Provider 형식으로 요청을 변환하고 인증 정보를 주입</li>
+<li id="4231371265b08087a89bc4dcc0521bc3">Provider 응답을 다시 OpenAI 형식으로 변환하고, 토큰 사용량을 동적 메타데이터에 기록</li>
+<li id="4231371265b08088b29ef4be1272a357">Rate Limit Service가 해당 사용량을 차감</li>
+</ol>
+<h4 id="4231371265b08053a027d8ebdabf79d6">주요 리소스</h4>
+
+<ul>
+<li id="4231371265b080ae9089e1c9cb54c9d6">AIGatewayRoute <ul>
+<li id="4231371265b080a28d28c67b620aaffe">통합 API 및 라우팅 규칙 정의</li>
+</ul></li>
+<li id="4231371265b080ce9cfdc9ae950b1b2d">AIServiceBackend<ul>
+<li id="4231371265b0806fbc55e2d158415a3d">AI 서비스 백엔드(Provider) 정의</li>
+</ul></li>
+<li id="4231371265b08085a386db38c5b6f11b">BackendSecurityPolicy<ul>
+<li id="4231371265b080afbb83e4a31b70f361">백엔드 접근 인증 정책(API Key, 클라우드 자격 증명 등)</li>
+</ul></li>
+</ul>
+<hr>
+<h3 id="4231371265b080fc8ed9daa8d0bf4ff7">Envoy AI Gateway 설치 (Helm)</h3>
+
+<h4 id="4231371265b0801d8dfeef886d675d7a">1. Envoy Gateway, Envoy AI Gateway 설치</h4>
+
+<ul>
+<li id="4231371265b080258b26dfd20985baee">공식 문서를 참고하여 설치한다.</li>
+<li id="4231371265b080fe9ec9fba599364e73">Envoy AI Gateway는 Envoy Gateway 위에서 동작하기 때문에 Envoy Gateway를 먼저 설치하고, AI Gateway 확장 설정을 넣어줘야 한다.</li>
+</ul>
+<pre id="4231371265b080a3ae1afa903680ae4f"><code data-language="Bash"># Envoy Gateway
+helm upgrade -i eg oci://docker.io/envoyproxy/gateway-helm \
+  --version [EG_VERSION] \
+  -n envoy-gateway-system --create-namespace \
+  -f eg-values.yaml # AI Gateway 확장 설정 (공식 문서 참고)
+
+# Envoy AI Gateway CRD &amp; Controller
+helm upgrade -i aieg-crd oci://docker.io/envoyproxy/ai-gateway-crds-helm \
+  --version [AIEG_VERSION] \
+  -n envoy-ai-gateway-system --create-namespace
+
+helm upgrade -i aieg oci://docker.io/envoyproxy/ai-gateway-helm \
+  --version [AIEG_VERSION] \
+  -n envoy-ai-gateway-system</code></pre>
+<ul>
+<li id="4231371265b0806da402d2dddceab440">Rate Limit을 사용할 예정이라면 Redis도 함께 준비한다.</li>
+</ul>
+<h4 id="4231371265b080e4a4a2ddff5a2a7e2c">2. Gateway, Backend 등록</h4>
+
+<ul>
+<li id="4231371265b080b09bbed85d43b51b18">서비스들이 호출할 <code>Gateway</code>와, 실제 요청을 받을 Provider를 <code>AIServiceBackend</code> + <code>BackendSecurityPolicy</code>로 등록한다.</li>
+<li id="4231371265b080b28a45cd74552a08f3">필자는 메인 Provider 하나와 Fallback용 Provider 하나, 총 두 개의 백엔드를 등록했다.</li>
+</ul>
+<pre id="4231371265b080cfbc1ae0cbe92e4357"><code data-language="YAML">apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIServiceBackend
+metadata:
+  name: primary-provider
+spec:
+  schema:
+    name: [PROVIDER_SCHEMA] # ex. AWSBedrock, Anthropic, OpenAI ...
+  backendRef:
+    name: primary-provider
+    kind: Backend
+    group: gateway.envoyproxy.io</code></pre>
+<h4 id="4231371265b080f4a5d6c1c20c52f690">3. 모델 추상화</h4>
+
+<ul>
+<li id="4231371265b080a7b272f595c7ca42f6">서비스가 실제 모델명(<code>model-name-v1:0</code> 같은)을 코드에 직접 박아두면, 모델 교체나 EoL 대응 때마다 모든 서비스를 수정해야 한다.</li>
+<li id="4231371265b0805e879cc6e16611ffed">그래서 <code>high</code>, <code>medium</code>, <code>low</code> 처럼 <strong>모델 등급(alias)</strong> 만 노출하고, 실제 모델 매핑은 Gateway에서 관리하도록 했다.<ul>
+<li id="4231371265b0800d92f6e9940d604e9c"><code>high</code> : 복잡한 추론, 코드 생성 등 고품질이 필요한 작업</li>
+<li id="4231371265b080e89708db92387af019"><code>medium</code> : 일반적인 생성·분석 작업</li>
+<li id="4231371265b0800f9e26ff1c27038760"><code>low</code> : 분류, 요약, 추출 등 단순·대량 작업</li>
+</ul></li>
+<li id="4231371265b0807cb4d9f9bab71c4699">이렇게 추상화해두면 Fallback 대상도 등급 단위로 묶어서 자동화할 수 있다.</li>
+</ul>
+<pre id="4231371265b080a9801cdbd2ae6f503f"><code data-language="YAML">apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIGatewayRoute
+metadata:
+  name: llm
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: aigw
+  rules:
+    - matches:
+        - headers:
+            - type: Exact
+              name: x-ai-eg-model
+              value: high
+      backendRefs:
+        - name: primary-provider
+          modelNameOverride: &#x27;[HIGH_MODEL_ID]&#x27;
+          priority: 0
+    - matches:
+        - headers:
+            - type: Exact
+              name: x-ai-eg-model
+              value: medium
+      backendRefs:
+        - name: primary-provider
+          modelNameOverride: &#x27;[MEDIUM_MODEL_ID]&#x27;
+          priority: 0
+    # low 도 동일</code></pre>
+<ul>
+<li id="4231371265b0802ea07afb207dd544e7"><code>x-ai-eg-model</code> 헤더는 ExtProc이 요청 본문의 <code>model</code> 값을 읽어 자동으로 세팅해준다. 클라이언트는 <code>model=&quot;medium&quot;</code> 으로만 호출하면 된다.</li>
+<li id="4231371265b080c4b549dc75c0ba26bd"><code>modelNameOverride</code> 를 통해 실제 Provider에 전달할 모델명을 바꿔치기한다.</li>
+</ul>
+<h4 id="4231371265b080cd9908cfe7b5fcdf64">4. Fallback 설정</h4>
+
+<ul>
+<li id="4231371265b080459f31c7b13eecacca">같은 rule 안에 <code>priority</code> 가 다른 backendRef를 추가하고, <code>BackendTrafficPolicy</code> 로 재시도 조건을 걸어주면 된다.</li>
+<li id="4231371265b0804dad79f3515eb01d0a"><code>priority: 0</code> 이 실패하면 <code>priority: 1</code> 로 넘어간다.</li>
+</ul>
+<pre id="4231371265b0806099dcdac3a0fe8a2d"><code data-language="YAML"># AIGatewayRoute
+  rules:
+    - matches:
+        - headers:
+            - name: x-ai-eg-model
+              type: Exact
+              value: medium
+      backendRefs:
+        - name: primary-provider
+          modelNameOverride: &#x27;[MEDIUM_MODEL_ID]&#x27;
+          priority: 0
+        - name: secondary-provider
+          modelNameOverride: &#x27;[MEDIUM_MODEL_ID_ON_SECONDARY]&#x27;
+          priority: 1
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: llm-fallback
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: llm
+  retry:
+    numAttemptsPerPriority: 1
+    numRetries: 1
+    perRetry:
+      timeout: 180s
+      backOff:
+        baseInterval: 100ms
+        maxInterval: 1s
+    retryOn:
+      triggers:
+        - connect-failure
+        - reset
+        - retriable-status-codes
+      httpStatusCodes: [429, 500, 502, 503, 504]
+  healthCheck:
+    passive:
+      consecutive5XxErrors: 3
+      consecutiveGatewayErrors: 3
+      interval: 10s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 100
+  timeout:
+    http:
+      requestTimeout: 300s</code></pre>
+<h4 id="4231371265b08011a177ef43025451f7">5. 인증(화이트리스트)</h4>
+
+<ul>
+<li id="4231371265b08094bf00fd98f0118907">아무 서비스나 Gateway를 호출하지 못하도록 <code>SecurityPolicy</code> 로 화이트리스트를 구성했다.</li>
+<li id="4231371265b080aa85d3e72ffbf5dc57">클라이언트는 자신의 서비스명을 <code>x-service-id</code> 헤더에 담아 호출하고, 등록되지 않은 서비스는 <code>403</code> 으로 차단된다.</li>
+<li id="4231371265b080ccbe24dd9cd624437b">이 헤더는 이후 서비스별 Rate Limit, 비용 집계의 기준으로도 사용된다.</li>
+</ul>
+<pre id="4231371265b080d38f51da0e9afdb8be"><code data-language="YAML">apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: llm-service-allowlist
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: aigw
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: service-a
+        action: Allow
+        principal:
+          clientCIDRs: [&quot;[ALLOWED_CIDR]&quot;]
+          headers:
+            - name: x-service-id
+              values: [&quot;service-a&quot;]</code></pre>
+<h4 id="4231371265b080f6ac67c3f78ccbaab6">6. 비용 기반 Rate Limit (일 예산)</h4>
+
+<ul>
+<li id="4231371265b080b591d1e16c22f16747">앞서 말했듯 Envoy AI Gateway는 토큰 기반 Rate Limit이다. 하지만 운영하는 입장에서 정말 궁금한 건 <strong>&quot;이 서비스가 하루에 얼마를 쓰는가&quot;</strong> 이다.</li>
+<li id="4231371265b0801aafa8f1d26239d058">모델마다 토큰 단가가 다르기 때문에 토큰 수만으로는 비용을 통제할 수 없다.</li>
+<li id="4231371265b0803d8f6cf47ca784e43f">그래서 <code>llmRequestCosts</code> 의 <strong>CEL 표현식</strong>으로 요청마다 비용(micro-USD)을 직접 계산하고, 이 값을 Rate Limit의 cost로 사용했다.</li>
+</ul>
+<pre id="4231371265b080ac9f69d832d2ada99f"><code data-language="YAML"># AIGatewayRoute
+  llmRequestCosts:
+    - metadataKey: llm_input_token
+      type: InputToken
+    - metadataKey: llm_output_token
+      type: OutputToken
+    - metadataKey: llm_cost_microusd
+      type: CEL
+      # 단가는 USD / 1M tokens 기준 → 그대로 곱하면 micro-USD가 된다.
+      cel: &gt;-
+        uint(
+          (model == &#x27;high&#x27;) ?
+            (double(input_tokens - cached_input_tokens) * [HIGH_INPUT_PRICE]
+             + double(cached_input_tokens) * [HIGH_CACHED_PRICE]
+             + double(output_tokens) * [HIGH_OUTPUT_PRICE]) :
+          (model == &#x27;medium&#x27;) ?
+            (...) :
+            (...)
+        )</code></pre>
+<ul>
+<li id="4231371265b080d4a854fac061267927">그리고 <code>BackendTrafficPolicy</code> 의 Global Rate Limit에서 요청 시점엔 0을, 응답 시점엔 위에서 계산한 비용을 차감하도록 설정한다.</li>
+</ul>
+<pre id="4231371265b080a189d5d94f723e6b90"><code data-language="YAML">apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: llm-service-budget
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: aigw
+  rateLimit:
+    type: Global
+    global:
+      rules:
+        # service-a: $1 / day = 1,000,000 micro-USD
+        - clientSelectors:
+            - headers:
+                - name: x-service-id
+                  type: Exact
+                  value: service-a
+          limit:
+            requests: 1000000
+            unit: Day
+          cost:
+            request:
+              from: Number
+              number: 0
+            response:
+              from: Metadata
+              metadata:
+                namespace: io.envoy.ai_gateway
+                key: llm_cost_microusd</code></pre>
+<ul>
+<li id="4231371265b080bc8ed1eb9e1bb2c77e">참고사항<ul>
+<li id="4231371265b0807e95d2c6d1fe0fdfd8">비용은 응답 이후에 계산되기 때문에, 예산을 최초로 초과하게 만드는 요청 1건은 통과된다.</li>
+<li id="4231371265b0804abd88ef9b1afbb1da">정확한 비용이라기보다는 비용 추세를 파악하기 위함이 목적이다.</li>
+<li id="4231371265b08036bc23d20ca771410e">Redis 장애 시 LLM 호출을 막을지 말지는 <code>failClosed</code> 옵션으로 결정할 수 있다.</li>
+<li id="4231371265b08044ab87c8b4a3194cea"><code>unit: Day</code> 는 UTC 기준으로 초기화되기 때문에, 한국 시간으로는 매일 오전 9시에 예산이 초기화된다.</li>
+</ul></li>
+</ul>
+<h4 id="4231371265b080909daad33c23b1f529">7. 모니터링</h4>
+
+<table id="4231371265b0809cbbadc4c1de14ee00"><tbody><tr><th>메트릭</th><th>설명</th></tr><tr><td><code>gen_ai_client_token_usage</code></td><td>요청별 토큰 수</td></tr><tr><td><code>gen_ai_server_request_duration_seconds</code></td><td>요청 처리 시간</td></tr><tr><td><code>envoy_cluster_ratelimit_over_limit</code></td><td>예산 초과로 차단된 요청 수</td></tr><tr><td><code>envoy_cluster_ratelimit_failure_mode_allowed</code></td><td>예산 확인 오류에도 통과시킨 요청 수</td></tr><tr><td><code>envoy_http_rbac_denied</code></td><td>화이트리스트 미등록으로 차단된 요청 수</td></tr></tbody></table>
+<pre id="4231371265b08081aaf2ee48cc3a9ec3"><code data-language="YAML">gen_ai.request.model: &quot;%REQ(X-AI-EG-MODEL)%&quot;
+gen_ai.response.model: &quot;%DYNAMIC_METADATA(io.envoy.ai_gateway:response_model)%&quot;
+gen_ai.provider.name: &quot;%DYNAMIC_METADATA(io.envoy.ai_gateway:backend_name)%&quot;
+gen_ai.usage.input_tokens: &quot;%DYNAMIC_METADATA(io.envoy.ai_gateway:llm_input_token)%&quot;
+gen_ai.usage.output_tokens: &quot;%DYNAMIC_METADATA(io.envoy.ai_gateway:llm_output_token)%&quot;
+cost_microusd: &quot;%DYNAMIC_METADATA(io.envoy.ai_gateway:llm_cost_microusd)%&quot;
+service_id: &quot;%REQ(X-SERVICE-ID)%&quot;
+response_code: &quot;%RESPONSE_CODE%&quot;
+response_flags: &quot;%RESPONSE_FLAGS%&quot;
+x-request-id: &quot;%REQ(X-REQUEST-ID)%&quot;</code></pre>
+<h4 id="4231371265b080e4b0a7eb14210f2e36">8. 서비스에서 호출하기</h4>
+
+<ul>
+<li id="4231371265b0800badd0c9c306263371">클라이언트는 OpenAI SDK의 <code>base_url</code> 만 Gateway로 바꾸고, <code>x-service-id</code> 헤더만 추가하면 된다.</li>
+<li id="4231371265b080bfac04cbc18be49629">보안이 더 중요한 상황이라면 서비스별로 API키를 발급하고 관리하는 방식으로 할 수 있다.</li>
+</ul>
+<pre id="4231371265b080be8fcfea1521a14561"><code data-language="Python">from openai import OpenAI
+
+client = OpenAI(
+    base_url=&quot;[AI_GATEWAY_URL]/v1&quot;,
+    api_key=&quot;unused&quot;,  # 인증은 x-service-id 헤더로 확인
+    default_headers={&quot;x-service-id&quot;: &quot;service-a&quot;},
+    max_retries=1,     # 재시도·Fallback은 Gateway가 담당
+    timeout=300,
+)
+
+resp = client.chat.completions.create(
+    model=&quot;medium&quot;,    # high / medium / low
+    max_tokens=1024,
+    messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;Envoy Proxy를 한 문장으로 설명해줘&quot;}],
+)
+print(resp.choices[0].message.content)</code></pre>
+<hr>
+<hr>
+<h3 id="4231371265b080489bbec66a20537dcf">운영 중 발생한 문제</h3>
+
+<h4 id="4231371265b080dbaab4e06520a49d2d">1. 응답이 긴 요청이 중간에 끊기고 재시도되는 문제</h4>
+
+<ul>
+<li id="4231371265b0801fb84edf46dcd20725"><strong>현상</strong> : 응답 생성이 오래 걸리는 요청이 정상 처리 중인데도 끊기고, Fallback 백엔드로 재시도됨</li>
+<li id="4231371265b08094a1d6f6d7612b78e7"><strong>원인</strong> : Fallback 설정의 <code>perRetry.timeout</code> 을 60s로 잡아두었는데, LLM은 긴 응답을 생성할 때 60초를 쉽게 넘긴다.</li>
+<li id="4231371265b0804fabf4d164a67d3019"><strong>해결</strong> : <code>perRetry.timeout</code> 을 180s로 상향</li>
+</ul>
+<h4 id="4231371265b08019ae7ff9f6ab9f1083">2. 간헐적인 5xx (Connection Idle Timeout 불일치)</h4>
+
+<ul>
+<li id="4231371265b080c2a561e16e2fc79d10"><strong>현상</strong> : 한동안 호출이 없던 서비스에서 간헐적으로 5xx 발생</li>
+<li id="4271371265b080678f5dd82140c4578c"><strong>원인 </strong>: Envoy Gateway → LLM Provider 사이에 NAT GW를 경유하는 과정에서 NAT GW의 Idle Timeout (350s)와 Envoy Gateway의 Connection Idle Timeout (1h)의 차이로 발생</li>
+<li id="4231371265b080d187ace5f3539e1cb9"><strong>해결 : </strong>Envoy Gateway의 Connection Idle Timeout을 360s 이하로 조정</li>
+</ul>
+<hr>
+<h3 id="4231371265b080048ef6cb37b9c6ba3b">마치며</h3>
+
+<ul>
+<li id="4231371265b0807e9efdc2203e07be88">AI Gateway는 단순히 LLM 요청을 프록시하는 것을 넘어, LLM 사용에 대한 거버넌스를 한곳에 모으는 Control Plane 역할을 한다.</li>
+<li id="4231371265b08080bf70fefd88ab7cba">Envoy AI Gateway는 모든 설정이 Kubernetes CRD로 관리되고 추가 스택이 Redis뿐이라, Kubernetes와 GitOps 환경을 운영하고 있다면 부담 없이 도입할 수 있는 선택지이다.</li>
+</ul>
+<h3 id="4231371265b08093bf95de2c7e31f22c">참고</h3>
+
+<ul>
+<li id="4231371265b08033b04bc0c32d6faa9f"><a href="https://theagentrouter.ai/docs/">Home | Agent Router</a></li>
+<li id="4231371265b080c29de7c952c6afb4ec"><a href="https://tech.inflab.com/20260825-ai-gateway/">사내 LLM 요청을 한곳으로 모은 AI Gateway 구축기</a></li>
+<li id="4231371265b08026b7ace74410846188"><a href="https://aws.amazon.com/ko/blogs/tech/single-llm-gw-arch/">단일 LLM Gateway 아키텍처 : Claude Code와 Codex를 Amazon Bedrock을 통해 한 곳에서 | Amazon Web Services</a></li>
+</ul>

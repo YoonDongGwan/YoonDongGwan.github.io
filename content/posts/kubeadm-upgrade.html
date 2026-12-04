@@ -1,0 +1,313 @@
+<h4 id="2641371265b080baa853f5c25a3f647f">주의 사항</h4>
+
+<ul>
+<li id="2641371265b080f5bde7fb312be59bce">Rocky Linux 9버전으로 진행하였으므로, 공식 문서에서 <code>CentOS, RHEL or Fedora</code> 탭에 적힌 명령어를 사용하였다.</li>
+<li id="2641371265b080fb9ee6ffbfad2a17b1">컨트롤 플레인은 메이저 버전을 건너뛰어 업그레이드할 수 없다. 즉, 1.27 → 1.28 → 1.29 → ... 이런 식으로 단계적으로 업그레이드 해야 한다.</li>
+<li id="2641371265b08064b2d0db5c3e3d11e9">워커 노드의 업그레이드 시 <code>kubectl drain</code>으로 파드를 노드에서 제거하고 다른 노드에 옮긴 후 진행해야 한다.</li>
+</ul>
+<h4 id="2641371265b080a4b0dbdbe7f429f433">공식 문서</h4>
+
+<ul>
+<li id="2641371265b0808693b2d899c09758da"><a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/">https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/</a></li>
+</ul>
+<h4 id="2641371265b080c79ccdf4f7f9c26a3c">0. etcd 백업</h4>
+
+<p id="2641371265b0808390ebe02a317cea5f">쿠버네티스는 모든 작업을 API 서버를 통해 수행하고, 수행된 결과는 etcd 서버에 저장된다.</p>
+<p id="2641371265b08059a6c9d79c59d3f701">즉, etcd에는 쿠버네티스 클러스터의 모든 상태가 저장되어 있기 때문에 만약 컨트롤 플레인이 모두 망가져버리면 etcd 백업본을 통해 복구할 수 있다.</p>
+<pre id="2641371265b0804698b8c10a85adfeb1"><code data-language="Plain Text">etcdctl snapshot save [SNAPSHOT_NAME] \\
+--ca-file=/etc/kubernetes/ca.crt \\
+--cert-file=/etc/kubernetes/server.crt \\
+--key-file=/etc/kubernetes/server.key
+</code></pre>
+<blockquote id="2641371265b0808093b9eb1896c0d455">클라이언트 측에서 etcd의 CA 인증서와 클라이언트 키를 제시해야 하는 이유?<br>
+→ 서버 측에서는 클라이언트 측의 인증서를 받고 소유하고 있는 CA 인증서를 통해 해당 클라이언트가 인증된 사용자임을 알 수 있지만, 클라이언트 측에서는 해당 etcd 서버가 인증된 서버인지 알 수 없기 때문에, 상호 TLS 인증의 목적으로 제시하는 것이며, 실제 etcd 서버에 전달되는 파일은 오직 --cert-file에 명시한 클라이언트 측 인증서 뿐이고 --ca-file에 명시된 파일과 --key-file에 명시된 파일은 etcd로부터 수신한 인증서를 해독하기 위해 쓰인다.</blockquote>
+<h4 id="2641371265b080d78fadff2a8d579d68">1. kubeadm Repo 업데이트</h4>
+
+<pre id="2641371265b08086b69fdf74609593aa"><code data-language="Plain Text">cat &lt;&lt;EOF | sudo tee /etc/yum.repos.d/kubernetes.repo
+[kubernetes]
+name=Kubernetes
+baseurl=https://pkgs.k8s.io/core:/stable:/v[VERSION]/rpm/
+enabled=1
+gpgcheck=1
+gpgkey=https://pkgs.k8s.io/core:/stable:/v[VERSION]/rpm/repodata/repomd.xml.key
+exclude=kubelet kubeadm kubectl cri-tools kubernetes-cni
+EOF
+</code></pre>
+<p id="2641371265b08003be32c48ed9effba7"><code>[VERSION]</code>에 업데이트하고자 하는 버전을 기입한다.</p>
+<p id="2641371265b0806e8193cfe480467558">그리고 <code>yum list --showduplicates kubeadm --disableexcludes=kubernetes</code> 명령어로 원하는 버전이 맞는지와 마이너 버전까지 확인한다.</p>
+<pre id="2641371265b0807496e8c7196cc652f0"><code data-language="Plain Text">$ yum list --showduplicates kubeadm --disableexcludes=kubernetes
+마지막 메타자료 만료확인(0:05:44 이전): 2024년 12월 23일 (월) 오후 01시 08분 36초.
+설치된 꾸러미
+kubeadm.x86_64                                                                                                                       1.28.15-150500.1.1                                                                                                                      @kubernetes
+사용 가능한 꾸러미
+kubeadm.aarch64                                                                                                                      1.28.0-150500.1.1                                                                                                                       kubernetes
+kubeadm.ppc64le                                                                                                                      1.28.0-150500.1.1                                                                                                                       kubernetes
+kubeadm.s390x                                                                                                                        1.28.0-150500.1.1                                                                                                                       kubernetes
+kubeadm.src                                                                                                                          1.28.0-150500.1.1                                                                                                                       kubernetes
+kubeadm.x86_64                                                                                                                       1.28.0-150500.1.1                                                                                                                       kubernetes
+kubeadm.aarch64                                                                                                                      1.28.1-150500.1.1                                                                                                                       kubernetes
+kubeadm.ppc64le                                                                                                                      1.28.1-150500.1.1                                                                                                                       kubernetes
+kubeadm.s390x                                                                                                                        1.28.1-150500.1.1                                                                                                                       kubernetes
+kubeadm.src                                                                                                                          1.28.1-150500.1.1                                                                                                                       kubernetes
+kubeadm.x86_64                                                                                                                       1.28.1-150500.1.1                                                                                                                       kubernetes
+kubeadm.aarch64                                                                                                                      1.28.2-150500.1.1                                                                                                                       kubernetes
+kubeadm.ppc64le                                                                                                                      1.28.2-150500.1.1                                                                                                                       kubernetes
+kubeadm.s390x                                                                                                                        1.28.2-150500.1.1                                                                                                                       kubernetes
+kubeadm.src                                                                                                                          1.28.2-150500.1.1                                                                                                                       kubernetes
+kubeadm.x86_64                                                                                                                       1.28.2-150500.1.1                                                                                                                       kubernetes
+kubeadm.aarch64                                                                                                                      1.28.3-150500.1.1                                                                                                                       kubernetes
+kubeadm.ppc64le                                                                                                                      1.28.3-150500.1.1                                                                                                                       kubernetes
+kubeadm.s390x                                                                                                                        1.28.3-150500.1.1                                                                                                                       kubernetes
+kubeadm.src                                                                                                                          1.28.3-150500.1.1                                                                                                                       kubernetes
+kubeadm.x86_64                                                                                                                       1.28.3-150500.1.1                                                                                                                       kubernetes
+kubeadm.aarch64                                                                                                                      1.28.4-150500.1.1                                                                                                                       kubernetes
+kubeadm.ppc64le                                                                                                                      1.28.4-150500.1.1                                                                                                                       kubernetes
+kubeadm.s390x                                                                                                                        1.28.4-150500.1.1                                                                                                                       kubernetes
+kubeadm.src                                                                                                                          1.28.4-150500.1.1                                                                                                                       kubernetes
+kubeadm.x86_64                                                                                                                       1.28.4-150500.1.1                                                                                                                       kubernetes
+kubeadm.aarch64                                                                                                                      1.28.5-150500.1.1                                                                                                                       kubernetes
+kubeadm.ppc64le                                                                                                                      1.28.5-150500.1.1                                                                                                                       kubernetes
+kubeadm.s390x                                                                                                                        1.28.5-150500.1.1                                                                                                                       kubernetes
+kubeadm.src                                                                                                                          1.28.5-150500.1.1                                                                                                                       kubernetes
+kubeadm.x86_64                                                                                                                       1.28.5-150500.1.1                                                                                                                       kubernetes
+kubeadm.aarch64                                                                                                                      1.28.6-150500.1.1                                                                                                                       kubernetes
+kubeadm.ppc64le                                                                                                                      1.28.6-150500.1.1                                                                                                                       kubernetes
+kubeadm.s390x                                                                                                                        1.28.6-150500.1.1                                                                                                                       kubernetes
+kubeadm.src                                                                                                                          1.28.6-150500.1.1                                                                                                                       kubernetes
+kubeadm.x86_64                                                                                                                       1.28.6-150500.1.1                                                                                                                       kubernetes
+kubeadm.aarch64                                                                                                                      1.28.7-150500.1.1                                                                                                                       kubernetes
+kubeadm.ppc64le                                                                                                                      1.28.7-150500.1.1                                                                                                                       kubernetes
+kubeadm.s390x                                                                                                                        1.28.7-150500.1.1                                                                                                                       kubernetes
+kubeadm.src                                                                                                                          1.28.7-150500.1.1                                                                                                                       kubernetes
+kubeadm.x86_64                                                                                                                       1.28.7-150500.1.1                                                                                                                       kubernetes
+kubeadm.aarch64                                                                                                                      1.28.8-150500.1.1                                                                                                                       kubernetes
+kubeadm.ppc64le                                                                                                                      1.28.8-150500.1.1                                                                                                                       kubernetes
+kubeadm.s390x                                                                                                                        1.28.8-150500.1.1                                                                                                                       kubernetes
+kubeadm.src                                                                                                                          1.28.8-150500.1.1                                                                                                                       kubernetes
+kubeadm.x86_64                                                                                                                       1.28.8-150500.1.1                                                                                                                       kubernetes
+kubeadm.aarch64                                                                                                                      1.28.9-150500.2.1                                                                                                                       kubernetes
+kubeadm.ppc64le                                                                                                                      1.28.9-150500.2.1                                                                                                                       kubernetes
+kubeadm.s390x                                                                                                                        1.28.9-150500.2.1                                                                                                                       kubernetes
+kubeadm.src                                                                                                                          1.28.9-150500.2.1                                                                                                                       kubernetes
+kubeadm.x86_64                                                                                                                       1.28.9-150500.2.1                                                                                                                       kubernetes
+kubeadm.aarch64                                                                                                                      1.28.10-150500.1.1                                                                                                                      kubernetes
+kubeadm.ppc64le                                                                                                                      1.28.10-150500.1.1                                                                                                                      kubernetes
+kubeadm.s390x                                                                                                                        1.28.10-150500.1.1                                                                                                                      kubernetes
+kubeadm.src                                                                                                                          1.28.10-150500.1.1                                                                                                                      kubernetes
+kubeadm.x86_64                                                                                                                       1.28.10-150500.1.1                                                                                                                      kubernetes
+kubeadm.aarch64                                                                                                                      1.28.11-150500.1.1                                                                                                                      kubernetes
+kubeadm.ppc64le                                                                                                                      1.28.11-150500.1.1                                                                                                                      kubernetes
+kubeadm.s390x                                                                                                                        1.28.11-150500.1.1                                                                                                                      kubernetes
+kubeadm.src                                                                                                                          1.28.11-150500.1.1                                                                                                                      kubernetes
+kubeadm.x86_64                                                                                                                       1.28.11-150500.1.1                                                                                                                      kubernetes
+kubeadm.aarch64                                                                                                                      1.28.12-150500.1.1                                                                                                                      kubernetes
+kubeadm.ppc64le                                                                                                                      1.28.12-150500.1.1                                                                                                                      kubernetes
+kubeadm.s390x                                                                                                                        1.28.12-150500.1.1                                                                                                                      kubernetes
+kubeadm.src                                                                                                                          1.28.12-150500.1.1                                                                                                                      kubernetes
+kubeadm.x86_64                                                                                                                       1.28.12-150500.1.1                                                                                                                      kubernetes
+kubeadm.aarch64                                                                                                                      1.28.13-150500.1.1                                                                                                                      kubernetes
+kubeadm.ppc64le                                                                                                                      1.28.13-150500.1.1                                                                                                                      kubernetes
+kubeadm.s390x                                                                                                                        1.28.13-150500.1.1                                                                                                                      kubernetes
+kubeadm.src                                                                                                                          1.28.13-150500.1.1                                                                                                                      kubernetes
+kubeadm.x86_64                                                                                                                       1.28.13-150500.1.1                                                                                                                      kubernetes
+kubeadm.aarch64                                                                                                                      1.28.14-150500.2.1                                                                                                                      kubernetes
+kubeadm.ppc64le                                                                                                                      1.28.14-150500.2.1                                                                                                                      kubernetes
+kubeadm.s390x                                                                                                                        1.28.14-150500.2.1                                                                                                                      kubernetes
+kubeadm.src                                                                                                                          1.28.14-150500.2.1                                                                                                                      kubernetes
+kubeadm.x86_64                                                                                                                       1.28.14-150500.2.1                                                                                                                      kubernetes
+kubeadm.aarch64                                                                                                                      1.28.15-150500.1.1                                                                                                                      kubernetes
+kubeadm.ppc64le                                                                                                                      1.28.15-150500.1.1                                                                                                                      kubernetes
+kubeadm.s390x                                                                                                                        1.28.15-150500.1.1                                                                                                                      kubernetes
+kubeadm.src                                                                                                                          1.28.15-150500.1.1                                                                                                                      kubernetes
+kubeadm.x86_64                                                                                                                       1.28.15-150500.1.1                                                                                                                      kubernetes
+</code></pre>
+<h4 id="2641371265b080b588abe686c108fdb5">2. Install kubeadm</h4>
+
+<pre id="2641371265b080ca82edcef511666463"><code data-language="Plain Text">yum install -y kubeadm-1.28.15 --disableexcludes=kubernetes</code></pre>
+<h4 id="2641371265b080bab693c412c1b40190">3. Kubeadm Upgrade</h4>
+
+<p id="2641371265b08044920bff02c696259b">먼저 <code>kubeadm upgrade plan</code> 으로 업그레이드 계획을 확인한 뒤,</p>
+<pre id="2641371265b080a1b641d258f5cdc586"><code data-language="Plain Text">$ kubeadm upgrade plan
+[upgrade/config] Making sure the configuration is correct:
+[upgrade/config] Reading configuration from the cluster...
+[upgrade/config] FYI: You can look at this config file with &#x27;kubectl -n kube-system get cm kubeadm-config -o yaml&#x27;
+[preflight] Running pre-flight checks.
+[upgrade] Running cluster health checks
+[upgrade] Fetching available versions to upgrade to
+[upgrade/versions] Cluster version: v1.27.3
+[upgrade/versions] kubeadm version: v1.28.15
+I1223 13:15:22.418561 4164243 version.go:256] remote version is much newer: v1.32.0; falling back to: stable-1.28
+[upgrade/versions] Target version: v1.28.15
+[upgrade/versions] Latest version in the v1.27 series: v1.27.16
+
+Components that must be upgraded manually after you have upgraded the control plane with &#x27;kubeadm upgrade apply&#x27;:
+COMPONENT   CURRENT       TARGET
+kubelet     2 x v1.27.3   v1.27.16
+
+Upgrade to the latest version in the v1.27 series:
+
+COMPONENT                 CURRENT   TARGET
+kube-apiserver            v1.27.3   v1.27.16
+kube-controller-manager   v1.27.3   v1.27.16
+kube-scheduler            v1.27.3   v1.27.16
+kube-proxy                v1.27.3   v1.27.16
+CoreDNS                   v1.10.1   v1.10.1
+etcd                      3.5.7-0   3.5.15-0
+
+You can now apply the upgrade by executing the following command:
+
+        kubeadm upgrade apply v1.27.16
+
+_____________________________________________________________________
+
+Components that must be upgraded manually after you have upgraded the control plane with &#x27;kubeadm upgrade apply&#x27;:
+COMPONENT   CURRENT       TARGET
+kubelet     2 x v1.27.3   v1.28.15
+
+Upgrade to the latest stable version:
+
+COMPONENT                 CURRENT   TARGET
+kube-apiserver            v1.27.3   v1.28.15
+kube-controller-manager   v1.27.3   v1.28.15
+kube-scheduler            v1.27.3   v1.28.15
+kube-proxy                v1.27.3   v1.28.15
+CoreDNS                   v1.10.1   v1.10.1
+etcd                      3.5.7-0   3.5.15-0
+
+You can now apply the upgrade by executing the following command:
+
+        kubeadm upgrade apply v1.28.15
+
+_____________________________________________________________________
+
+
+The table below shows the current state of component configs as understood by this version of kubeadm.
+Configs that have a &quot;yes&quot; mark in the &quot;MANUAL UPGRADE REQUIRED&quot; column require manual config upgrade or
+resetting to kubeadm defaults before a successful upgrade can be performed. The version to manually
+upgrade to is denoted in the &quot;PREFERRED VERSION&quot; column.
+
+API GROUP                 CURRENT VERSION   PREFERRED VERSION   MANUAL UPGRADE REQUIRED
+kubeproxy.config.k8s.io   v1alpha1          v1alpha1            no
+kubelet.config.k8s.io     v1beta1           v1beta1             no
+_____________________________________________________________________
+</code></pre>
+<p id="2641371265b08066b0f8e7b5a72ac3ca">문제없다면 <code>kubeadm upgrade apply v1.28.15</code></p>
+<pre id="2641371265b0809789e6eabe4a4c9f71"><code data-language="Plain Text">$ kubeadm upgrade apply v1.28.15
+[upgrade/config] Making sure the configuration is correct:
+[upgrade/config] Reading configuration from the cluster...
+[upgrade/config] FYI: You can look at this config file with &#x27;kubectl -n kube-system get cm kubeadm-config -o yaml&#x27;
+[preflight] Running pre-flight checks.
+[upgrade] Running cluster health checks
+[upgrade/version] You have chosen to change the cluster version to &quot;v1.28.15&quot;
+[upgrade/versions] Cluster version: v1.27.3
+[upgrade/versions] kubeadm version: v1.28.15
+[upgrade] Are you sure you want to proceed? [y/N]: y
+[upgrade/prepull] Pulling images required for setting up a Kubernetes cluster
+[upgrade/prepull] This might take a minute or two, depending on the speed of your internet connection
+[upgrade/prepull] You can also perform this action in beforehand using &#x27;kubeadm config images pull&#x27;
+W1223 13:16:22.963095 4164968 checks.go:835] detected that the sandbox image &quot;time=\\&quot;2024-12-23T13:16:22+09:00\\&quot; level=warning msg=\\&quot;Config \\\\\\&quot;/etc/crictl.yaml\\\\\\&quot; does not exist, trying next: \\\\\\&quot;/usr/bin/crictl.yaml\\\\\\&quot;\\&quot;\\nregistry.k8s.io/pause:3.6&quot; of the container runtime is inconsistent with that used by kubeadm. It is recommended that using &quot;registry.k8s.io/pause:3.9&quot; as the CRI sandbox image.
+[upgrade/apply] Upgrading your Static Pod-hosted control plane to version &quot;v1.28.15&quot; (timeout: 5m0s)...
+[upgrade/etcd] Upgrading to TLS for etcd
+[upgrade/staticpods] Preparing for &quot;etcd&quot; upgrade
+[upgrade/staticpods] Renewing etcd-server certificate
+[upgrade/staticpods] Renewing etcd-peer certificate
+[upgrade/staticpods] Renewing etcd-healthcheck-client certificate
+[upgrade/staticpods] Moved new manifest to &quot;/etc/kubernetes/manifests/etcd.yaml&quot; and backed up old manifest to &quot;/etc/kubernetes/tmp/kubeadm-backup-manifests-2024-12-23-13-16-26/etcd.yaml&quot;
+[upgrade/staticpods] Waiting for the kubelet to restart the component
+[upgrade/staticpods] This might take a minute or longer depending on the component/version gap (timeout 5m0s)
+[apiclient] Found 1 Pods for label selector component=etcd
+[upgrade/staticpods] Component &quot;etcd&quot; upgraded successfully!
+[upgrade/etcd] Waiting for etcd to become available
+[upgrade/staticpods] Writing new Static Pod manifests to &quot;/etc/kubernetes/tmp/kubeadm-upgraded-manifests151519974&quot;
+[upgrade/staticpods] Preparing for &quot;kube-apiserver&quot; upgrade
+[upgrade/staticpods] Renewing apiserver certificate
+[upgrade/staticpods] Renewing apiserver-kubelet-client certificate
+[upgrade/staticpods] Renewing front-proxy-client certificate
+[upgrade/staticpods] Renewing apiserver-etcd-client certificate
+[upgrade/staticpods] Moved new manifest to &quot;/etc/kubernetes/manifests/kube-apiserver.yaml&quot; and backed up old manifest to &quot;/etc/kubernetes/tmp/kubeadm-backup-manifests-2024-12-23-13-16-26/kube-apiserver.yaml&quot;
+[upgrade/staticpods] Waiting for the kubelet to restart the component
+[upgrade/staticpods] This might take a minute or longer depending on the component/version gap (timeout 5m0s)
+[apiclient] Found 1 Pods for label selector component=kube-apiserver
+[upgrade/staticpods] Component &quot;kube-apiserver&quot; upgraded successfully!
+[upgrade/staticpods] Preparing for &quot;kube-controller-manager&quot; upgrade
+[upgrade/staticpods] Renewing controller-manager.conf certificate
+[upgrade/staticpods] Moved new manifest to &quot;/etc/kubernetes/manifests/kube-controller-manager.yaml&quot; and backed up old manifest to &quot;/etc/kubernetes/tmp/kubeadm-backup-manifests-2024-12-23-13-16-26/kube-controller-manager.yaml&quot;
+[upgrade/staticpods] Waiting for the kubelet to restart the component
+[upgrade/staticpods] This might take a minute or longer depending on the component/version gap (timeout 5m0s)
+[apiclient] Found 1 Pods for label selector component=kube-controller-manager
+[upgrade/staticpods] Component &quot;kube-controller-manager&quot; upgraded successfully!
+[upgrade/staticpods] Preparing for &quot;kube-scheduler&quot; upgrade
+[upgrade/staticpods] Renewing scheduler.conf certificate
+[upgrade/staticpods] Moved new manifest to &quot;/etc/kubernetes/manifests/kube-scheduler.yaml&quot; and backed up old manifest to &quot;/etc/kubernetes/tmp/kubeadm-backup-manifests-2024-12-23-13-16-26/kube-scheduler.yaml&quot;
+[upgrade/staticpods] Waiting for the kubelet to restart the component
+[upgrade/staticpods] This might take a minute or longer depending on the component/version gap (timeout 5m0s)
+[apiclient] Found 1 Pods for label selector component=kube-scheduler
+[upgrade/staticpods] Component &quot;kube-scheduler&quot; upgraded successfully!
+[upload-config] Storing the configuration used in ConfigMap &quot;kubeadm-config&quot; in the &quot;kube-system&quot; Namespace
+[kubelet] Creating a ConfigMap &quot;kubelet-config&quot; in namespace kube-system with the configuration for the kubelets in the cluster
+[upgrade] Backing up kubelet config file to /etc/kubernetes/tmp/kubeadm-kubelet-config23595869/config.yaml
+[kubelet-start] Writing kubelet configuration to file &quot;/var/lib/kubelet/config.yaml&quot;
+[bootstrap-token] Configured RBAC rules to allow Node Bootstrap tokens to get nodes
+[bootstrap-token] Configured RBAC rules to allow Node Bootstrap tokens to post CSRs in order for nodes to get long term certificate credentials
+[bootstrap-token] Configured RBAC rules to allow the csrapprover controller automatically approve CSRs from a Node Bootstrap Token
+[bootstrap-token] Configured RBAC rules to allow certificate rotation for all node client certificates in the cluster
+[addons] Applied essential addon: CoreDNS
+[addons] Applied essential addon: kube-proxy
+
+[upgrade/successful] SUCCESS! Your cluster was upgraded to &quot;v1.28.15&quot;. Enjoy!
+
+[upgrade/kubelet] Now that your control plane is upgraded, please proceed with upgrading your kubelets if you haven&#x27;t already done so.
+</code></pre>
+<p id="2641371265b0806b87cbf35b0f80c1c0">로그에 출력되듯이, 컨트롤 플레인의 업그레이드 과정에는 Static Pod(kube-apiserver, etcd, kube-controller-manager, kube-scheduler) Yaml을 수정하는 과정이 있기 때문에 메이저 버전을 하나 건너 뛰어 업그레이드가 불가능한 것이다.</p>
+<h4 id="2641371265b0809ea7e9d5d2964f62bc">4. Kubelet, Kubectl Upgrade</h4>
+
+<p id="2641371265b080c0b60fc2a9111771e3"><code>kubectl, kubelet</code>은 수동으로 업그레이드 해주어야 한다.</p>
+<pre id="2641371265b0803cb169d51c240a6097"><code data-language="Plain Text">yum install -y kubelet kubectl --disableexcludes=kubernetes
+systemctl restart kubelet</code></pre>
+<h4 id="2641371265b0803f9ab0c9fa522b9e3b">5. 버전 확인</h4>
+
+<pre id="2641371265b080cd9690ed6b2ea441dd"><code data-language="Plain Text">$ kubectl get no
+NAME           STATUS   ROLES           AGE    VERSION
+kube-master    Ready    control-plane   553d   v1.28.15
+kube-worker1   Ready    &lt;none&gt;          552d   v1.27.3
+kube-worker2   Ready    &lt;none&gt;          2d3h   v1.27.3</code></pre>
+<h4 id="2641371265b080b7bbdee6cda38e75f6">6. 워커 노드</h4>
+
+<p id="2641371265b080879fe2f8c327f4c4d0">워커 노드 업데이트도 <code>1, 2</code> 까지 동일하고 <code>3</code>에서 <code>kubeadm upgrade apply</code> 가 아닌 <code>kubeadm upgrade node</code> 를 입력한다.</p>
+<pre id="2641371265b080558d06f5d60eb31251"><code data-language="Plain Text">$ kubeadm upgrade node
+[upgrade] Reading configuration from the cluster...
+[upgrade] FYI: You can look at this config file with &#x27;kubectl -n kube-system get cm kubeadm-config -o yaml&#x27;
+[preflight] Running pre-flight checks
+[preflight] Skipping prepull. Not a control plane node.
+[upgrade] Skipping phase. Not a control plane node.
+[upgrade] Skipping phase. Not a control plane node.
+[upgrade] Backing up kubelet config file to /etc/kubernetes/tmp/kubeadm-kubelet-config507561166/config.yaml
+[kubelet-start] Writing kubelet configuration to file &quot;/var/lib/kubelet/config.yaml&quot;
+[upgrade] The configuration for this node was successfully updated!
+[upgrade] Now you should go ahead and upgrade the kubelet package using your package manager.
+</code></pre>
+<p id="2641371265b080d8b535f03a463363ba">그리고 <code>4</code>를 진행하면 된다.</p>
+<pre id="2641371265b080b1ad5ec713a7b910d9"><code data-language="Plain Text">yum install -y kubelet kubectl --disableexcludes=kubernetes
+systemctl restart kubelet</code></pre>
+<h4 id="2641371265b080d18470de368b7ba320">7. 버전 확인</h4>
+
+<pre id="2641371265b080f28ecbdc7623275d50"><code data-language="Plain Text">$ kubectl get no
+NAME           STATUS   ROLES           AGE    VERSION
+kube-master    Ready    control-plane   553d   v1.28.15
+kube-worker1   Ready    &lt;none&gt;          552d   v1.28.15
+kube-worker2   Ready    &lt;none&gt;          2d3h   v1.28.15</code></pre>
+<h4 id="2641371265b0803e9827f7a519909f79">8. 1 ~ 7 반복</h4>
+
+<p id="2641371265b08009a27acecdc1a7ed82">컨트롤 플레인은 1 ~ 4 과정을 반복해 v1.31 까지 업그레이드해주면 된다.</p>
+<p id="2641371265b080729dd1f05f23a7ce28">워커 노드는 메이저 버전을 건너뛰어서 업그레이드할 수 있으므로 컨트롤 플레인 업그레이드 종료 이후에 해도 괜찮으나, 혹시 모를 버전 간 차이 오류 때문에 컨트롤 플레인과 같이 업그레이드하는 것을 권장한다.</p>
+<pre id="2641371265b080a18ab8c39842700a0c"><code data-language="Plain Text">$ kubectl get no
+NAME           STATUS   ROLES           AGE    VERSION
+kube-master    Ready    control-plane   553d   v1.31.4
+kube-worker1   Ready    &lt;none&gt;          552d   v1.31.4
+kube-worker2   Ready    &lt;none&gt;          2d3h   v1.31.4</code></pre>
+<h4 id="2641371265b080fe8266f27722eb07bb">참고</h4>
+
+<ul>
+<li id="2641371265b08088a167d70f6b4090e3"><a href="https://kodekloud.com/community/t/etcd-backup-what-is-the-use-of-ca-crt-and-server-key/219076">https://kodekloud.com/community/t/etcd-backup-what-is-the-use-of-ca-crt-and-server-key/219076</a></li>
+<li id="2641371265b080eea214f9ceb5ea1c12"><a href="https://etcd.io/docs/v3.6/op-guide/security/">https://etcd.io/docs/v3.6/op-guide/security/</a></li>
+</ul>
