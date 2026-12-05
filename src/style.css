@@ -20,10 +20,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 header { border-bottom: 1px solid #eeeeee; }
 .top { height: 73px; display: flex; align-items: center; }
 .brand { display: inline-flex; align-items: center; gap: 11px; font-size: 1.32rem; font-weight: 800; letter-spacing: -.055em; white-space: nowrap; }
-.brandmark { position: relative; display: inline-block; width: 30px; height: 34px; flex: none; }
-.brandmark i { width: 20px; height: 20px; position: absolute; left: 5px; border-radius: 3px; transform: scaleY(.57) rotate(45deg); background: #505050; bottom: 0; }
-.brandmark i:nth-child(2) { bottom: 6px; background: #959595; }
-.brandmark i:nth-child(3) { bottom: 12px; background: #737373; }
+.brandmark { display: block; width: 25px; height: 25px; flex: none; }
 nav { display: flex; align-items: stretch; height: 100%; margin-left: auto; gap: 31px; }
 nav a { display: grid; align-items: center; position: relative; font-size: .96rem; font-weight: 600; color: #6e6e6e; }
 nav a:hover, nav a[aria-current] { color: #262626; }
@@ -73,7 +70,7 @@ h2, h3, p { overflow-wrap: break-word; }
 footer { border-top: 1px solid #eaeaea; }
 .foot { display: flex; align-items: center; min-height: 88px; gap: 20px; font-size: .88rem; color: #707070; }
 .foot .brand { font-size: 1rem; color: #474747; gap: 8px; }
-.foot .brandmark { transform: scale(.74); margin-left: -4px; margin-right: -4px; }
+.foot .brandmark { width: 19px; height: 19px; }
 .subpage { padding: 75px 0 100px; min-height: 71vh; }
 .eyebrow { font-size: .78rem; font-weight: 700; letter-spacing: .13em; color: var(--ink); margin: 0 0 9px; }
 .series-head { margin: 46px 0 25px; }
@@ -131,7 +128,7 @@ dialog::backdrop { background: #2121217a; }
   .wrap { width: calc(100% - 36px); }
   .top { height: 61px; }
   .brand { font-size: 1.08rem; gap: 6px; }
-  .brandmark { transform: scale(.85); margin-left: -3px; margin-right: -2px; }
+  .brandmark { width: 21px; height: 21px; }
   nav { gap: 15px; }
   nav a { font-size: .86rem; }
   .search-trigger { width: 32px; margin-left: 9px; }

@@ -26,8 +26,9 @@ const iconPaths = {
   chevron: '<path d="m7 10 5 5 5-5"/>'
 };
 const icon = id => '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + iconPaths[id] + '</svg>';
-const mark = '<span class="brandmark" aria-hidden="true"><i></i><i></i><i></i></span>';
-const brand = mark + '<span>' + siteName + '</span>';
+const markFile = 'yun-mark.svg';
+const mark = base => '<img class="brandmark" src="' + base + markFile + '" alt="" width="25" height="25">';
+const brand = base => mark(base) + '<span>' + siteName + '</span>';
 const postURL = (post, base) => base + 'posts/' + post.slug + '/index.html';
 const date = post => '<time datetime="' + escape(post.date) + '">' + escape(post.date.replaceAll('-', '. ')) + '.</time>';
 const taxonomy = post => '<span class="category">' + escape(post.category) + '</span>';
@@ -41,12 +42,12 @@ function card(post, base) {
 }
 function header(base, page) {
   const routes = [['home','포스팅','index.html'],['series','시리즈','series/index.html'],['about','소개','about/index.html']];
-  return '<a class="skip" href="#main">본문으로 이동</a><header><div class="wrap top"><a class="brand" href="' + base + 'index.html">' + brand + '</a><nav aria-label="주 메뉴">' + routes.map(([id,label,url]) => '<a ' + (id===page?'aria-current="page"':'') + ' href="' + base + url + '">' + label + '</a>').join('') + '</nav><button type="button" class="search-trigger" aria-label="포스팅 검색">' + icon('search') + '</button></div></header>';
+  return '<a class="skip" href="#main">본문으로 이동</a><header><div class="wrap top"><a class="brand" href="' + base + 'index.html">' + brand(base) + '</a><nav aria-label="주 메뉴">' + routes.map(([id,label,url]) => '<a ' + (id===page?'aria-current="page"':'') + ' href="' + base + url + '">' + label + '</a>').join('') + '</nav><button type="button" class="search-trigger" aria-label="포스팅 검색">' + icon('search') + '</button></div></header>';
 }
 function layout(base, page, title, description, body) {
   const results = posts.map(post => '<a class="result" data-search="' + escape([post.title,post.description,post.category,...post.tags].join(' ').toLowerCase()) + '" href="' + postURL(post,base) + '">' + taxonomy(post) + '<strong>' + escape(post.title) + '</strong></a>').join('');
-  return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escape(title) + '</title><meta name="description" content="' + escape(description) + '"><link rel="alternate" type="application/atom+xml" href="' + base + 'feed.xml" title="윤동관의 놀이터"><meta name="theme-color" content="#ffffff"><link rel="icon" href="' + base + 'favicon.svg"><link rel="stylesheet" href="' + base + 'style.css"><script defer src="' + base + scriptFile + '"></script></head><body>' + header(base,page) +
-    '<main id="main" class="wrap">' + body + '</main><footer><div class="wrap foot"><a class="brand" href="' + base + 'index.html">' + brand + '</a><span>© 윤동관</span></div></footer><dialog aria-labelledby="search-title"><div class="dialog-top"><h2 id="search-title">포스팅 검색</h2><button class="icon-button" aria-label="검색 닫기">' + icon('close') + '</button></div><label class="search-field">' + icon('search') + '<input type="search" aria-label="검색어" placeholder="제목, 기술 또는 태그로 검색" autocomplete="off"></label><p class="results-count" aria-live="polite"></p><div class="results">' + results + '</div></dialog></body></html>';
+  return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escape(title) + '</title><meta name="description" content="' + escape(description) + '"><link rel="alternate" type="application/atom+xml" href="' + base + 'feed.xml" title="윤동관의 놀이터"><meta name="theme-color" content="#ffffff"><link rel="icon" type="image/svg+xml" sizes="any" href="' + base + markFile + '"><link rel="stylesheet" href="' + base + 'style.css"><script defer src="' + base + scriptFile + '"></script></head><body>' + header(base,page) +
+    '<main id="main" class="wrap">' + body + '</main><footer><div class="wrap foot"><a class="brand" href="' + base + 'index.html">' + brand(base) + '</a><span>© 윤동관</span></div></footer><dialog aria-labelledby="search-title"><div class="dialog-top"><h2 id="search-title">포스팅 검색</h2><button class="icon-button" aria-label="검색 닫기">' + icon('close') + '</button></div><label class="search-field">' + icon('search') + '<input type="search" aria-label="검색어" placeholder="제목, 기술 또는 태그로 검색" autocomplete="off"></label><p class="results-count" aria-live="polite"></p><div class="results">' + results + '</div></dialog></body></html>';
 }
 function withContents(body) {
   const headings = [...body.matchAll(/<h([2-4]) id="([^"]+)">(.*?)<\/h\1>/gs)];
@@ -76,7 +77,7 @@ function home() {
     '<section class="archive" aria-labelledby="articles"><h2 id="articles">포스팅</h2><div class="toolbar"><div class="filters" role="group" aria-label="카테고리">' + ['전체',...categories.filter(c => posts.some(p => p.category===c))].map((c,i)=>'<button type="button" data-filter="' + escape(c) + '" aria-pressed="' + (i===0) + '">' + escape(c) + '</button>').join('') + '</div><label class="sorting">' + icon('sort') + '<select aria-label="포스팅 정렬"><option value="new">최신순</option><option value="old">오래된순</option></select>' + icon('chevron') + '</label></div><div class="cards">' + posts.map(p=>card(p,'')).join('') + '</div></section>';
 }
 const seriesPage = '<section class="subpage"><p class="eyebrow">SERIES</p><h1>시리즈</h1><div class="series-head"><h2>Observability</h2><p>메트릭, 로그, 트레이스를 차례로 살펴보는 글 ' + series.length + '편</p></div><div class="cards">' + series.map(p=>card(p,'../')).join('') + '</div></section>';
-const aboutPage = '<section class="subpage about"><p class="eyebrow">ABOUT</p><h1>윤동관의 놀이터</h1><div class="profile"><div class="profile-icon">' + mark + '</div><div><h2>윤동관</h2><span>DevOps 엔지니어</span></div></div><p>DevOps, Cloud Native, Micro Service Architecture 등 현대적인 기술에 관심을 갖고 탐구하고 있습니다.</p><p>이 블로그에서는 제가 경험했던 상황이나, 진행했던 프로젝트를 기반으로 저와 같은 고민을 하고 계신 다른 분들을 위해 배운 점을 공유하고자 합니다.</p></section>';
+const aboutPage = '<section class="subpage about"><p class="eyebrow">ABOUT</p><h1>윤동관의 놀이터</h1><div class="profile"><div class="profile-icon">' + mark('../') + '</div><div><h2>윤동관</h2><span>DevOps 엔지니어</span></div></div><p>DevOps, Cloud Native, Micro Service Architecture 등 현대적인 기술에 관심을 갖고 탐구하고 있습니다.</p><p>이 블로그에서는 제가 경험했던 상황이나, 진행했던 프로젝트를 기반으로 저와 같은 고민을 하고 계신 다른 분들을 위해 배운 점을 공유하고자 합니다.</p></section>';
 
 await cp(source,output,{recursive:true});
 await save(scriptFile, script);
