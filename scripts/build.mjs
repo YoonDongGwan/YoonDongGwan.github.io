@@ -61,9 +61,7 @@ function withContents(body) {
     }).join('');
   const contents = '<nav class="article-contents" aria-label="본문 목차">' +
     '<h2>목차</h2><ol>' + links + '</ol></nav>';
-  const lede = body.match(/^<p class="article-lede">[\s\S]*?<\/p>\n/);
-  if (!lede) return contents + body;
-  return lede[0] + contents + body.slice(lede[0].length);
+  return contents + body;
 }
 
 async function save(name, html) {
